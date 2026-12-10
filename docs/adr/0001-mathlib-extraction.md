@@ -1,7 +1,7 @@
 # ADR 0001: Extracting Mathlib on a free GitHub runner
 
-- **Status:** open. Fill in from the `spike-mathlib` run (M0, PLAN.md §11).
-- **Date:** 2026-12-10 (opened)
+- **Status:** accepted: option 1, free runner is enough. Decided by the M0 thresholds in PLAN.md §11, all met with wide margins.
+- **Date:** 2026-12-10
 
 ## Question
 
@@ -21,34 +21,50 @@ depends on this answer.
 
 ## Measurements
 
-Copy these from the run summary or `report-<ref>/metrics.json`.
+From [spike-mathlib run 48551924833](https://github.com/LeonAckermann/math-atlas/actions/runs/48551924833), 2026-12-10,
+both cells on `ubuntu-latest` (Ubuntu 26.04 images `ubuntu26-20261129.15.1` and `ubuntu26-20261207.23.1`).
 
-| | v4.36.0 | newest master-* |
+| | v4.36.0 | master-2026-12-10 |
 |---|---|---|
-| Run URL | | |
-| Mathlib commit / toolchain | fc4f59e5 / v4.36.0 | |
-| Job time (start → end of extraction) | | |
-| `lake exe cache get` time | | |
-| `.lake` size, `.olean.private` count | | |
-| Peak RSS | | |
-| Min free disk during extraction | | |
-| Modules / constants / nodes / edges | | |
-| Type / value edges | | |
-| Axioms (sanity) | | |
-| Archive roots extracted? Theorems100 nodes | | |
-| api.jsonl names missing / folded / transparent | | |
-| Verdict | | |
+| Mathlib commit / toolchain | fc4f59e5 / v4.36.0 | 4ff82958 / v4.37.0-rc2 |
+| Job time (start → end of extraction) | 3.6 min | 4.2 min |
+| `lake exe cache get` time | 72 s | 83 s |
+| `.lake` size, `.olean.private` count | 7.3 GB, 9,255 | 7.6 GB, 9,330 |
+| Extraction wall time (import + extract) | 69.5 s (3.2 s + 65.3 s) | 59.0 s (3.2 s + 55.0 s) |
+| Peak RSS | 7.58 GiB | 7.94 GiB |
+| Min free disk during extraction | 97.3 GiB | 96.4 GiB |
+| Modules / constants | 11,245 / 813,246 | 11,407 / 838,053 |
+| Nodes / edges | 416,101 / 13,314,216 | 424,110 / 13,605,414 |
+| Type / value edges | 5,813,352 / 7,500,864 (56.3% value) | 5,922,661 / 7,682,753 (56.5% value) |
+| Axioms (sanity: proof bodies loaded) | 12 | 12 |
+| Archive roots extracted? Theorems100 nodes | yes, 130 | yes, 130 |
+| api.jsonl names: node / folded / transparent / missing | 316,898 / 46,285 / 0 / 0 of 363,183 | 320,946 / 48,335 / 0 / 0 of 369,281 |
+| Raw output artifact (tar.zst) | 75 MiB | 77 MiB |
+| Verdict as run → after report fix | FAIL → PASS | FAIL → PASS |
+
+The FAIL came from one check: 6 and 9 public names that api.jsonl does not list. All of them are congruence
+lemmas that Lean generates on demand for reserved names (`Fin.mk.hcongr_3`, `Quotient.lift.congr_simp`,
+`List.lookmap.go.match_3.congr_eq_1`, …). They are stored in whichever Mathlib module first needed them.
+`scripts/m0_report.py` now classifies them (`RESERVED_CONGR`), and with that no extra name is unexplained.
+The other checks passed in both cells.
 
 ## Decision
 
-To decide after the run, from PLAN.md §11 M0 (thresholds: job ≤ 60 min, RSS ≤ 13 GiB, free disk ≥ 1 GiB,
-value edges present, name-set difference explained). Choose one:
+**Option 1: the free runner is enough. Proceed to M1 as planned.** The options considered were:
 
 1. **Free runner is enough.** Proceed to M1 as planned.
 2. **Free runner with mitigation.** Free more disk, stream the output, or fix the `transMemo` memory.
-3. **Statement-only fallback** (`ATLAS_EDGES=type`, to be added in M1). Use it if proof bodies cannot be loaded from the cache.
+3. **Statement-only fallback** (`ATLAS_EDGES=type`). Use it if proof bodies cannot be loaded from the cache.
 4. **Larger runner** (needs an organisation on GitHub Team) or a **self-hosted runner**.
 
 ## Consequences
 
-To fill in.
+- A full daily snapshot costs about 5 runner-minutes. RSS stays at about 8 of 16 GiB, and disk is no
+  concern: Ubuntu 26.04 runners have about 97 GiB free after the cleanup step, not the 14 GB PLAN.md assumed.
+  The `transMemo` memory fix and output streaming are no longer needed for M1.
+- Proof bodies load from the public cache: `.olean.private` files are shipped, and only 12 axioms appear.
+  The statement-only fallback stays a contingency, not a plan.
+- Edges came out at about 13.5M, above the projected 8–12M. Nodes (about 420k) and RSS (about 8 GiB) match the
+  projection. The web-side size budget (PLAN.md §6) should be re-checked against 13.5M edges in M2.
+- Every api.jsonl name maps to one of our nodes or is folded into one, and nothing is "transparent". So
+  Mathlib's own name list can serve as an independent completeness check in CI.

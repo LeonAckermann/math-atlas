@@ -13,7 +13,8 @@ See [PLAN.md](PLAN.md) for the full design and roadmap.
 |---|---|
 | [`extractor/`](extractor/) | `atlas-extract`, a Lean 4 metaprogram (depends only on `Lean`) that loads prebuilt `.olean` files and writes every human-written declaration plus typed dependency edges as JSONL |
 | [`pipeline/`](pipeline/) | Python 3.13 (`uv`) package that will turn the raw output into Parquet snapshots and web bundles (M2) |
-| [`scripts/`](scripts/) | `m0_report.py` (spike measurements + exact name-set check against Mathlib's `api.jsonl`), `archive_import_graph.py` (keeps Mathlib's daily declaration lists past their 90-day expiry) |
+| [`scripts/`](scripts/) | `m0_report.py` (spike measurements + exact name-set check against Mathlib's `api.jsonl`), `archive_import_graph.py` (keeps Mathlib's daily declaration lists past their 90-day expiry), `build_module_map.py` (data for the module-level preview) |
+| [`web/preview/`](web/preview/) | interactive module-level map of Mathlib (files sized by declarations, linked by imports); serve with `python3 -m http.server 8791 --directory web/preview` |
 | [`.github/workflows/`](.github/workflows/) | `ci.yml` (extractor build + golden counts), `spike.yml` (M0 measurement), `history.yml` (daily archive) |
 | [`prototype/`](prototype/) | frozen research prototype the extractor was grown from |
 | [`docs/`](docs/) | decision records and drafts |

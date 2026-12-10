@@ -1,0 +1,461 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>math-atlas preview: Mathlib, file by file</title>
+<style>
+  .viz-root {
+    color-scheme: light;
+    --surface-1: #ffffff;
+    --page: #f9f9f9;
+    --text-primary: #191919;
+    --text-secondary: #666666;
+    --hairline: #e7e7e7;
+    --border: rgba(11,11,11,0.10);
+    --edge: rgba(25,25,25,0.07);
+    --series-1: #257de0; --series-2: #f47230; --series-3: #00b894;   /* the 3 slots that pass all-pairs */
+    --machinery: #a6a6a6;   /* neutral; drawn as hollow rings so it is never colour-alone */
+    --up: #257de0;   /* foundations highlight edge */
+    --down: #f47230; /* consequences highlight edge */
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:where(:not([data-theme="light"])) .viz-root {
+      color-scheme: dark;
+      --surface-1: #191919; --page: #0b0b0b; --text-primary: #efefef; --text-secondary: #9c9c9c;
+      --hairline: #303030; --border: rgba(255,255,255,0.10); --edge: rgba(239,239,239,0.07);
+      --series-1: #338ced; --series-2: #e76624; --series-3: #00a888;
+      --machinery: #6e6e6e; --up: #338ced; --down: #e76624;
+    }
+  }
+  :root[data-theme="dark"] .viz-root {
+    color-scheme: dark;
+    --surface-1: #191919; --page: #0b0b0b; --text-primary: #efefef; --text-secondary: #9c9c9c;
+    --hairline: #303030; --border: rgba(255,255,255,0.10); --edge: rgba(239,239,239,0.07);
+    --series-1: #338ced; --series-2: #e76624; --series-3: #00a888;
+    --machinery: #6e6e6e; --up: #338ced; --down: #e76624;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body { font: 13px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  .viz-root { display: flex; flex-direction: column; height: 100vh; background: var(--page); color: var(--text-primary); }
+  header { padding: 10px 16px 4px; }
+  h1 { font-size: 16px; font-weight: 600; margin: 0; }
+  .sub { color: var(--text-secondary); margin-top: 2px; }
+  .filters { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; padding: 6px 16px 8px; border-bottom: 1px solid var(--hairline); }
+  .search { position: relative; }
+  .search input { width: 260px; padding: 5px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface-1); color: var(--text-primary); font: inherit; }
+  .results { position: absolute; z-index: 5; top: 30px; left: 0; width: 420px; max-height: 320px; overflow: auto; background: var(--surface-1); border: 1px solid var(--border); border-radius: 6px; box-shadow: 0 4px 14px rgba(0,0,0,.12); display: none; }
+  .results div { padding: 4px 8px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .results div:hover, .results div.active { background: var(--hairline); }
+  .legend { display: flex; flex-wrap: wrap; gap: 4px 12px; }
+  .legend label { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; color: var(--text-primary); }
+  .legend .sw { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+  .legend .sw.ring { background: transparent !important; border: 1.5px solid var(--machinery); }
+  .legend .n { color: var(--text-secondary); }
+  .toggle { display: inline-flex; align-items: center; gap: 4px; color: var(--text-secondary); cursor: pointer; }
+  main { flex: 1; display: flex; min-height: 0; }
+  .stage { position: relative; flex: 1; min-width: 0; background: var(--surface-1); }
+  canvas { position: absolute; inset: 0; width: 100%; height: 100%; cursor: grab; outline: none; }
+  canvas.dragging { cursor: grabbing; }
+  .tip { position: absolute; pointer-events: none; z-index: 4; background: var(--surface-1); border: 1px solid var(--border); border-radius: 6px; padding: 6px 9px; box-shadow: 0 4px 14px rgba(0,0,0,.14); max-width: 380px; display: none; }
+  .tip .v { font-weight: 600; font-size: 14px; }
+  .tip .k { color: var(--text-secondary); }
+  .tip .key { display: inline-block; width: 12px; height: 2px; vertical-align: middle; margin-right: 5px; }
+  .zoom { position: absolute; right: 10px; bottom: 10px; display: flex; flex-direction: column; gap: 4px; }
+  .zoom button { width: 30px; height: 30px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface-1); color: var(--text-primary); font-size: 15px; cursor: pointer; }
+  .caveat { position: absolute; left: 8px; bottom: 8px; color: var(--text-secondary); font-size: 11px; max-width: min(60%, 520px); background: var(--surface-1); border: 1px solid var(--border); border-radius: 6px; padding: 4px 7px; }
+  aside { width: 340px; overflow: auto; border-left: 1px solid var(--hairline); background: var(--surface-1); padding: 12px 14px; }
+  aside h2 { font-size: 14px; margin: 0 0 6px; word-break: break-all; }
+  aside h3 { font-size: 12px; margin: 14px 0 4px; color: var(--text-secondary); font-weight: 600; text-transform: uppercase; letter-spacing: .03em; }
+  aside a { color: var(--series-1); }
+  aside .muted { color: var(--text-secondary); }
+  aside ul { margin: 0; padding-left: 0; list-style: none; }
+  aside li { padding: 1px 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  aside li.link { cursor: pointer; }
+  aside li.link:hover { text-decoration: underline; }
+  .key { display: inline-block; width: 12px; height: 2px; vertical-align: middle; margin-right: 6px; }
+  table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+  th, td { text-align: left; padding: 3px 4px; border-bottom: 1px solid var(--hairline); }
+  td.num, th.num { text-align: right; }
+  tr.row { cursor: pointer; }
+  tr.row:hover td { background: var(--hairline); }
+  .seg { display: inline-flex; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; margin: 4px 0; }
+  .seg button { border: 0; background: var(--surface-1); color: var(--text-primary); padding: 3px 9px; cursor: pointer; font: inherit; }
+  .seg button.on { background: var(--hairline); font-weight: 600; }
+</style>
+</head>
+<body>
+<div class="viz-root" id="root">
+  <header>
+    <h1>Mathlib, file by file: modules sized by declarations, linked by imports</h1>
+    <div class="sub" id="sub"></div>
+  </header>
+  <div class="filters">
+    <div class="search">
+      <input id="q" type="search" placeholder="Search a file, e.g. Sylow or Real.Pi (press /)" autocomplete="off" aria-label="Search modules">
+      <div class="results" id="results" role="listbox"></div>
+    </div>
+    <div class="legend" id="legend" aria-label="Areas"></div>
+    <label class="toggle"><input type="checkbox" id="edges" checked> imports</label>
+    <label class="toggle"><input type="checkbox" id="marks" checked> 100-theorems landmarks</label>
+  </div>
+  <main>
+    <div class="stage" id="stage">
+      <canvas id="cv" tabindex="0" aria-label="Map of Mathlib modules. Use the side panel for an accessible list."></canvas>
+      <div class="tip" id="tip"></div>
+      <div class="zoom">
+        <button id="zin" title="Zoom in (+)" aria-label="Zoom in">+</button>
+        <button id="zout" title="Zoom out (−)" aria-label="Zoom out">−</button>
+        <button id="zfit" title="Fit (0)" aria-label="Fit to view">⤢</button>
+      </div>
+      <div class="caveat">Preview built from Mathlib CI's module import graph. Position comes from a force layout of imports, so distance is only approximate relatedness. Declaration-level dependencies come next.</div>
+    </div>
+    <aside id="panel" aria-live="polite"></aside>
+  </main>
+</div>
+<script src="data.js"></script>
+<script>
+"use strict";
+const D = window.ATLAS_DATA;
+const M = D.modules, N = M.name.length;
+const FAM = D.families, NF = FAM.length, MACH = NF - 1;
+const famOf = new Uint8Array(N);
+for (let i = 0; i < N; i++) famOf[i] = D.areas[M.area[i]].family;
+
+// ---------- graph structure ----------
+const E = D.edges, NE = E.length / 2;               // pairs (dependency, importer)
+const deg = (dir) => { const c = new Uint32Array(N + 1); for (let e = 0; e < NE; e++) c[E[2 * e + dir] + 1]++; for (let i = 0; i < N; i++) c[i + 1] += c[i]; return c; };
+const outOff = deg(0), inOff = deg(1);              // out: dependency -> importers; in: importer -> its imports
+const outAdj = new Uint32Array(NE), inAdj = new Uint32Array(NE);
+{ const po = outOff.slice(0, N), pi = inOff.slice(0, N);
+  for (let e = 0; e < NE; e++) { const a = E[2 * e], b = E[2 * e + 1]; outAdj[po[a]++] = b; inAdj[pi[b]++] = a; } }
+function cone(start, off, adj) {                   // BFS; returns Uint8Array mask
+  const seen = new Uint8Array(N), q = [start]; seen[start] = 1;
+  for (let h = 0; h < q.length; h++) { const v = q[h]; for (let k = off[v]; k < off[v + 1]; k++) { const w = adj[k]; if (!seen[w]) { seen[w] = 1; q.push(w); } } }
+  seen[start] = 0; return seen;
+}
+
+// ---------- geometry ----------
+const X = Float32Array.from(M.x), Y = Float32Array.from(M.y);
+const R = new Float32Array(N);
+for (let i = 0; i < N; i++) R[i] = 0.9 + 0.32 * Math.sqrt(M.decls[i]);
+const order = Array.from({ length: N }, (_, i) => i).sort((a, b) => R[b] - R[a]); // big first, small on top
+const CELL = 24, grid = new Map();
+for (let i = 0; i < N; i++) { const k = Math.floor(X[i] / CELL) + "," + Math.floor(Y[i] / CELL); (grid.get(k) || grid.set(k, []).get(k)).push(i); }
+const areaCentroid = D.areas.map(() => ({ x: 0, y: 0, w: 0, n: 0, decls: 0 }));
+for (let i = 0; i < N; i++) { const c = areaCentroid[M.area[i]], w = M.decls[i] + 1; c.x += X[i] * w; c.y += Y[i] * w; c.w += w; c.n++; c.decls += M.decls[i]; }
+areaCentroid.forEach(c => { c.x /= c.w || 1; c.y /= c.w || 1; });
+const famCount = new Array(NF).fill(0); for (let i = 0; i < N; i++) famCount[famOf[i]]++;
+const landmarksByModule = new Map(); D.landmarks.forEach(l => (landmarksByModule.get(l.m) || landmarksByModule.set(l.m, []).get(l.m)).push(l));
+
+// ---------- state ----------
+const cv = document.getElementById("cv"), ctx = cv.getContext("2d");
+const stage = document.getElementById("stage"), tip = document.getElementById("tip");
+let W = 0, H = 0, DPR = 1, view = { s: 1, tx: 0, ty: 0 };
+const famOn = new Array(NF).fill(true); famOn[MACH] = false;   // machinery hidden by default (PLAN §1)
+let showEdges = true, showMarks = true, hover = -1, sel = -1, mode = "both", up = null, down = null;
+let focus = null, userMoved = false;   // focus: {fam: k} or {area: k}, set while hovering the legend / area table
+const inFocus = (i) => !focus || (focus.fam != null ? famOf[i] === focus.fam : M.area[i] === focus.area);
+let colors = {};
+function readColors() {
+  const cs = getComputedStyle(document.getElementById("root"));
+  const g = (v) => cs.getPropertyValue(v).trim();
+  colors = { surface: g("--surface-1"), text: g("--text-primary"), text2: g("--text-secondary"), edge: g("--edge"),
+             up: g("--up"), down: g("--down"), fam: [1, 2, 3].map(k => g("--series-" + k)).concat([g("--machinery")]) };
+}
+const visible = (i) => famOn[famOf[i]];
+
+// ---------- view ----------
+function resize() {
+  DPR = window.devicePixelRatio || 1; W = stage.clientWidth; H = stage.clientHeight;
+  cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR); draw();
+}
+function fit(ids) {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const i of ids) { if (!visible(i)) continue; x0 = Math.min(x0, X[i] - R[i]); x1 = Math.max(x1, X[i] + R[i]); y0 = Math.min(y0, Y[i] - R[i]); y1 = Math.max(y1, Y[i] + R[i]); }
+  if (!isFinite(x0)) return;
+  const pad = 40, s = Math.min((W - 2 * pad) / Math.max(x1 - x0, 1), (H - 2 * pad) / Math.max(y1 - y0, 1), 60);
+  view = { s, tx: W / 2 - s * (x0 + x1) / 2, ty: H / 2 - s * (y0 + y1) / 2 };
+  draw();
+}
+const allIds = Array.from({ length: N }, (_, i) => i);
+const sx = (x) => x * view.s + view.tx, sy = (y) => y * view.s + view.ty;
+function zoomAt(f, px, py) {
+  userMoved = true;
+  const s = Math.max(0.05, Math.min(80, view.s * f)); f = s / view.s;
+  view = { s, tx: px - (px - view.tx) * f, ty: py - (py - view.ty) * f }; draw();
+}
+
+// ---------- drawing ----------
+let raf = 0;
+function draw() { if (!raf) raf = requestAnimationFrame(render); }
+function render() {
+  raf = 0;
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  ctx.fillStyle = colors.surface; ctx.fillRect(0, 0, W, H);
+  const hasSel = sel >= 0, inCone = (i) => i === sel || (up && up[i]) || (down && down[i]);
+  const hi = (i) => hasSel ? inCone(i) : inFocus(i), dim = hasSel || focus != null;
+
+  // edges
+  if (showEdges) {
+    ctx.lineWidth = 1; ctx.strokeStyle = colors.edge; ctx.beginPath();
+    for (let e = 0; e < NE; e++) {
+      const a = E[2 * e], b = E[2 * e + 1];
+      if (!visible(a) || !visible(b)) continue;
+      if (dim && !(hi(a) && hi(b))) continue;
+      ctx.moveTo(sx(X[a]), sy(Y[a])); ctx.lineTo(sx(X[b]), sy(Y[b]));
+    }
+    ctx.stroke();
+  }
+  if (hasSel) {                       // direct imports (foundations side) and importers (consequences side)
+    ctx.lineWidth = 1.5;
+    if (mode !== "down") { ctx.strokeStyle = colors.up; ctx.beginPath(); for (let k = inOff[sel]; k < inOff[sel + 1]; k++) { const a = inAdj[k]; if (visible(a)) { ctx.moveTo(sx(X[a]), sy(Y[a])); ctx.lineTo(sx(X[sel]), sy(Y[sel])); } } ctx.stroke(); }
+    if (mode !== "up") { ctx.strokeStyle = colors.down; ctx.beginPath(); for (let k = outOff[sel]; k < outOff[sel + 1]; k++) { const b = outAdj[k]; if (visible(b)) { ctx.moveTo(sx(X[sel]), sy(Y[sel])); ctx.lineTo(sx(X[b]), sy(Y[b])); } } ctx.stroke(); }
+  }
+
+  // nodes: dimmed pass, then highlighted pass
+  const ring = view.s * 3 > 2.5;
+  for (const pass of dim ? [0, 1] : [1]) {
+    ctx.globalAlpha = pass === 0 ? 0.12 : 1;
+    for (const i of order) {
+      if (!visible(i)) continue;
+      if (dim && (pass === 1) !== Boolean(hi(i))) continue;
+      const x = sx(X[i]), y = sy(Y[i]), r = Math.max(1.3, R[i] * view.s);
+      if (x + r < 0 || y + r < 0 || x - r > W || y - r > H) continue;
+      ctx.beginPath(); ctx.arc(x, y, r, 0, 6.2832);
+      if (famOf[i] === MACH) { ctx.lineWidth = 1.2; ctx.strokeStyle = colors.fam[MACH]; ctx.stroke(); continue; }  // hollow ring
+      ctx.fillStyle = colors.fam[famOf[i]]; ctx.fill();
+      if (ring && r > 3) { ctx.lineWidth = 1; ctx.strokeStyle = colors.surface; ctx.stroke(); }
+    }
+  }
+  ctx.globalAlpha = 1;
+  for (const [i, w] of [[sel, 2.5], [hover, 2]]) {
+    if (i < 0 || !visible(i)) continue;
+    ctx.beginPath(); ctx.arc(sx(X[i]), sy(Y[i]), Math.max(1.3, R[i] * view.s) + 3, 0, 6.2832);
+    ctx.lineWidth = w; ctx.strokeStyle = colors.text; ctx.stroke();
+  }
+  labels(dim, hi);
+}
+
+function labels(hasSel, inCone) {   // hasSel/inCone: "something is highlighted" / "i is highlighted"
+  const placed = [];
+  const fits = (x, y, w, h) => { if (x < 2 || y < 2 || x + w > W - 2 || y + h > H - 2) return false; for (const p of placed) if (x < p[0] + p[2] && x + w > p[0] && y < p[1] + p[3] && y + h > p[1]) return false; placed.push([x, y, w, h]); return true; };
+  const text = (str, x, y, size, weight, color) => {
+    ctx.font = `${weight} ${size}px system-ui, -apple-system, "Segoe UI", sans-serif`;
+    const w = ctx.measureText(str).width, h = size + 2;
+    if (!fits(x - w / 2 - 3, y - h / 2 - 1, w + 6, h + 2)) return false;
+    ctx.lineWidth = 3.5; ctx.strokeStyle = colors.surface; ctx.lineJoin = "round"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.strokeText(str, x, y); ctx.fillStyle = color; ctx.fillText(str, x, y); return true;
+  };
+  // selected + hovered module names first
+  for (const i of [sel, hover]) if (i >= 0 && visible(i)) text(M.name[i].replace(/^Mathlib\./, ""), sx(X[i]), sy(Y[i]) - Math.max(1.3, R[i] * view.s) - 12, 12, 600, colors.text);
+  // landmarks (100-theorems list)
+  if (showMarks) {
+    for (const l of D.landmarks) {
+      const i = l.m; if (!visible(i) || (hasSel && !inCone(i))) continue;
+      const x = sx(X[i]), y = sy(Y[i]); if (x < 0 || y < 0 || x > W || y > H) continue;
+      ctx.beginPath(); ctx.moveTo(x, y - 6); ctx.lineTo(x + 6, y); ctx.lineTo(x, y + 6); ctx.lineTo(x - 6, y); ctx.closePath();
+      ctx.lineWidth = 1.5; ctx.strokeStyle = colors.text; ctx.stroke();
+      if (view.s > 0.55) text(`${l.n}. ${l.t}`, x, y + 14, 11, 400, colors.text);
+    }
+  }
+  // area names (always: identity is never colour alone)
+  const aOrder = D.areas.map((a, k) => k).filter(k => famOn[D.areas[k].family] && areaCentroid[k].n).sort((a, b) => areaCentroid[b].decls - areaCentroid[a].decls);
+  for (const k of aOrder) {
+    const c = areaCentroid[k], size = Math.round(11 + Math.min(6, Math.log10(c.decls + 10) * 1.3));
+    text(D.areas[k].name, sx(c.x), sy(c.y), size, 650, colors.text);
+  }
+  // module names when zoomed in, biggest first
+  if (view.s > 1.2) {
+    let n = 0;
+    for (const i of order) {
+      if (!visible(i) || (hasSel && !inCone(i)) || i === sel || i === hover) continue;   // those got a bold label above
+      const r = R[i] * view.s; if (r < 7) break;
+      const x = sx(X[i]), y = sy(Y[i]); if (x < 0 || y < 0 || x > W || y > H) continue;
+      const parts = M.name[i].split("."); if (text(parts.slice(-2).join("."), x, y + r + 8, 10.5, 400, colors.text2) && ++n > 120) break;
+    }
+  }
+}
+
+// ---------- picking ----------
+function pick(px, py) {
+  const wx = (px - view.tx) / view.s, wy = (py - view.ty) / view.s, rad = Math.max(14 / view.s, 2);
+  let best = -1, bd = Infinity;
+  const c0 = Math.floor((wx - rad - 20) / CELL), c1 = Math.floor((wx + rad + 20) / CELL), r0 = Math.floor((wy - rad - 20) / CELL), r1 = Math.floor((wy + rad + 20) / CELL);
+  for (let cx = c0; cx <= c1; cx++) for (let cy = r0; cy <= r1; cy++) {
+    const cell = grid.get(cx + "," + cy); if (!cell) continue;
+    for (const i of cell) { if (!visible(i)) continue; const d = Math.hypot(X[i] - wx, Y[i] - wy) - R[i]; if (d < rad && d < bd) { bd = d; best = i; } }
+  }
+  return best;
+}
+
+// ---------- tooltip & panel (textContent only: names are data) ----------
+const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
+const fmt = (n) => n.toLocaleString("en-US");
+function showTip(i, px, py) {
+  if (i < 0) { tip.style.display = "none"; return; }
+  tip.replaceChildren();
+  tip.append(el("div", "v", `${fmt(M.decls[i])} declarations`));
+  const nm = el("div"); const key = el("span", "key"); key.style.background = colors.fam[famOf[i]]; nm.append(key, document.createTextNode(M.name[i])); tip.append(nm);
+  tip.append(el("div", "k", `${D.areas[M.area[i]].name} · ${fmt(M.thm[i])} theorems, ${fmt(M.def[i])} definitions`));
+  tip.append(el("div", "k", `imports ${fmt(inOff[i + 1] - inOff[i])} files directly, ${fmt(M.trans[i])} in total · imported by ${fmt(outOff[i + 1] - outOff[i])}`));
+  const lm = landmarksByModule.get(i); if (lm) tip.append(el("div", null, "◆ " + lm.map(l => `${l.n}. ${l.t}`).join("; ")));
+  tip.style.display = "block";
+  const tw = tip.offsetWidth, th = tip.offsetHeight;
+  tip.style.left = Math.min(px + 14, W - tw - 6) + "px"; tip.style.top = (py + 14 + th > H ? py - th - 10 : py + 14) + "px";
+}
+
+const panel = document.getElementById("panel");
+function famBreakdown(mask) {
+  const c = new Array(NF).fill(0); let t = 0; for (let i = 0; i < N; i++) if (mask[i]) { c[famOf[i]]++; t++; } return [c, t];
+}
+function list(title, ids, max = 40) {
+  panel.append(el("h3", null, `${title} (${fmt(ids.length)})`));
+  const ul = el("ul");
+  ids.slice().sort((a, b) => M.decls[b] - M.decls[a]).slice(0, max).forEach(j => {
+    const li = el("li", "link"); const key = el("span", "key"); key.style.background = colors.fam[famOf[j]];
+    li.append(key, document.createTextNode(M.name[j].replace(/^Mathlib\./, ""))); li.title = M.name[j];
+    li.onclick = () => select(j, true); ul.append(li);
+  });
+  if (ids.length > max) ul.append(el("li", "muted", `+ ${fmt(ids.length - max)} more`));
+  panel.append(ul);
+}
+function renderPanel() {
+  panel.replaceChildren();
+  if (sel < 0) {
+    panel.append(el("h2", null, "Areas"));
+    panel.append(el("div", "muted", "Click a dot or search for a file to see what it builds on (foundations) and what builds on it (consequences). Click an area to zoom to it."));
+    const t = el("table"); const hr = el("tr"); ["Area", "Files", "Decls"].forEach((h, k) => hr.append(el("th", k ? "num" : null, h))); t.append(hr);
+    D.areas.map((a, k) => k).filter(k => areaCentroid[k].n).sort((a, b) => areaCentroid[b].decls - areaCentroid[a].decls).forEach(k => {
+      const tr = el("tr", "row"); const td = el("td"); const key = el("span", "key"); key.style.background = colors.fam[D.areas[k].family];
+      td.append(key, document.createTextNode(D.areas[k].name));
+      tr.append(td, el("td", "num", fmt(areaCentroid[k].n)), el("td", "num", fmt(areaCentroid[k].decls)));
+      tr.onpointerenter = () => { focus = { area: k }; draw(); };
+      tr.onpointerleave = () => { focus = null; draw(); };
+      tr.onclick = () => { famOn[D.areas[k].family] = true; syncLegend(); userMoved = true; fit(allIds.filter(i => M.area[i] === k)); };
+      t.append(tr);
+    });
+    panel.append(t);
+    panel.append(el("h3", null, "About this preview"));
+    panel.append(el("div", "muted", `Mathlib commit ${D.commit.slice(0, 8)}. ${fmt(N)} files, ${fmt(NE)} direct imports, ${fmt(M.decls.reduce((a, b) => a + b, 0))} public declarations. Colour = one of three broad groups; the area names on the map give the finer split. Hollow gray rings = tactics and meta code (hidden by default; tick "Machinery" to show).`));
+    return;
+  }
+  const i = sel, name = M.name[i];
+  panel.append(el("h2", null, name));
+  const links = el("div");
+  const a1 = el("a", null, "docs"); a1.href = `https://leanprover-community.github.io/mathlib4_docs/${name.replaceAll(".", "/")}.html`; a1.target = "_blank"; a1.rel = "noopener";
+  const a2 = el("a", null, "source"); a2.href = `https://github.com/leanprover-community/mathlib4/blob/${D.commit}/${name.replaceAll(".", "/")}.lean`; a2.target = "_blank"; a2.rel = "noopener";
+  links.append(a1, document.createTextNode(" · "), a2, document.createTextNode(` · ${D.areas[M.area[i]].name} (${FAM[famOf[i]]})`)); panel.append(links);
+  panel.append(el("div", null, `${fmt(M.decls[i])} declarations: ${fmt(M.thm[i])} theorems, ${fmt(M.def[i])} definitions`));
+  const lm = landmarksByModule.get(i); if (lm) lm.forEach(l => panel.append(el("div", null, `◆ 100 theorems #${l.n}: ${l.t} (${l.d})`)));
+  const seg = el("div", "seg");
+  [["up", "Foundations"], ["both", "Both"], ["down", "Consequences"]].forEach(([m, label]) => { const b = el("button", mode === m ? "on" : null, label); b.onclick = () => { mode = m; computeCones(); renderPanel(); draw(); }; seg.append(b); });
+  panel.append(seg);
+  for (const [title, mask, color] of [["Foundations: everything it imports", up, colors.up], ["Consequences: everything that imports it", down, colors.down]]) {
+    if (!mask) continue;
+    const [c, t] = famBreakdown(mask);
+    const h = el("h3"); const key = el("span", "key"); key.style.background = color; h.append(key, document.createTextNode(`${title}: ${fmt(t)} files`)); panel.append(h);
+    const tb = el("table");
+    c.map((v, f) => [v, f]).filter(([v]) => v).sort((a, b) => b[0] - a[0]).forEach(([v, f]) => {
+      const tr = el("tr"); const td = el("td"); const k2 = el("span", "key"); k2.style.background = colors.fam[f]; td.append(k2, document.createTextNode(FAM[f]));
+      tr.append(td, el("td", "num", fmt(v))); tb.append(tr);
+    });
+    panel.append(tb);
+  }
+  const ids = (off, adj) => Array.from(adj.slice(off[i], off[i + 1]));
+  list("Imports directly", ids(inOff, inAdj));
+  list("Imported directly by", ids(outOff, outAdj));
+  const xr = D.xrefNames[String(i)];
+  if (xr) { panel.append(el("h3", null, `Named results (Wikidata/Stacks tags: ${M.xref[i]})`)); const ul = el("ul"); xr.forEach(n => ul.append(el("li", null, n))); panel.append(ul); }
+}
+function computeCones() {
+  up = sel >= 0 && mode !== "down" ? cone(sel, inOff, inAdj) : null;
+  down = sel >= 0 && mode !== "up" ? cone(sel, outOff, outAdj) : null;
+}
+function select(i, zoomTo) {
+  sel = i; if (i >= 0 && !visible(i)) { famOn[famOf[i]] = true; syncLegend(); }
+  computeCones(); renderPanel();
+  if (zoomTo && i >= 0) { userMoved = true; const s = Math.max(view.s, 2.2); view = { s, tx: W / 2 - X[i] * s, ty: H / 2 - Y[i] * s }; }
+  draw();
+}
+
+// ---------- legend & controls ----------
+const legend = document.getElementById("legend");
+function syncLegend() {
+  legend.replaceChildren();
+  FAM.forEach((f, k) => {
+    const lab = el("label"); const cb = el("input"); cb.type = "checkbox"; cb.checked = famOn[k];
+    cb.onchange = () => { famOn[k] = cb.checked; if (sel >= 0 && !visible(sel)) select(-1); draw(); };
+    const sw = el("span", k === MACH ? "sw ring" : "sw"); sw.style.background = colors.fam[k];
+    lab.append(cb, sw, document.createTextNode(f + " "), el("span", "n", fmt(famCount[k])));
+    lab.onpointerenter = () => { if (famOn[k]) { focus = { fam: k }; draw(); } };
+    lab.onpointerleave = () => { focus = null; draw(); };
+    legend.append(lab);
+  });
+}
+document.getElementById("edges").onchange = (e) => { showEdges = e.target.checked; draw(); };
+document.getElementById("marks").onchange = (e) => { showMarks = e.target.checked; draw(); };
+document.getElementById("zin").onclick = () => zoomAt(1.5, W / 2, H / 2);
+document.getElementById("zout").onclick = () => zoomAt(1 / 1.5, W / 2, H / 2);
+document.getElementById("zfit").onclick = () => { userMoved = false; fit(allIds); };
+
+// search
+const q = document.getElementById("q"), results = document.getElementById("results");
+let hits = [], active = 0;
+function renderHits() {
+  results.replaceChildren();
+  hits.forEach((i, k) => { const d = el("div", k === active ? "active" : null); const key = el("span", "key"); key.style.background = colors.fam[famOf[i]]; d.append(key, document.createTextNode(M.name[i])); d.onmousedown = (ev) => { ev.preventDefault(); choose(i); }; results.append(d); });
+  results.style.display = hits.length ? "block" : "none";
+}
+function choose(i) { results.style.display = "none"; q.value = M.name[i]; select(i, true); cv.focus(); }
+q.oninput = () => {
+  const s = q.value.trim().toLowerCase(); active = 0;
+  if (s.length < 2) { hits = []; renderHits(); return; }
+  const terms = s.split(/\s+/);
+  hits = allIds.filter(i => { const n = M.name[i].toLowerCase(); return terms.every(t => n.includes(t)); })
+    .sort((a, b) => (M.name[a].toLowerCase().endsWith(terms[terms.length - 1]) ? 0 : 1) - (M.name[b].toLowerCase().endsWith(terms[terms.length - 1]) ? 0 : 1) || M.decls[b] - M.decls[a]).slice(0, 14);
+  renderHits();
+};
+q.onkeydown = (e) => {
+  if (e.key === "ArrowDown") { active = Math.min(active + 1, hits.length - 1); renderHits(); e.preventDefault(); }
+  else if (e.key === "ArrowUp") { active = Math.max(active - 1, 0); renderHits(); e.preventDefault(); }
+  else if (e.key === "Enter" && hits.length) choose(hits[active]);
+  else if (e.key === "Escape") { results.style.display = "none"; cv.focus(); }
+};
+q.onblur = () => setTimeout(() => results.style.display = "none", 150);
+
+// pointer
+let drag = null;
+cv.addEventListener("pointerdown", (e) => { drag = { x: e.offsetX, y: e.offsetY, tx: view.tx, ty: view.ty, moved: false }; cv.setPointerCapture(e.pointerId); });
+cv.addEventListener("pointermove", (e) => {
+  if (drag) {
+    const dx = e.offsetX - drag.x, dy = e.offsetY - drag.y;
+    if (Math.abs(dx) + Math.abs(dy) > 3) { drag.moved = true; cv.classList.add("dragging"); }
+    if (drag.moved) { userMoved = true; view.tx = drag.tx + dx; view.ty = drag.ty + dy; showTip(-1); draw(); return; }
+  }
+  const h = pick(e.offsetX, e.offsetY); if (h !== hover) { hover = h; draw(); } showTip(h, e.offsetX, e.offsetY);
+});
+cv.addEventListener("pointerup", (e) => { if (drag && !drag.moved) select(pick(e.offsetX, e.offsetY)); drag = null; cv.classList.remove("dragging"); });
+cv.addEventListener("pointerleave", () => { hover = -1; showTip(-1); draw(); });
+cv.addEventListener("wheel", (e) => { e.preventDefault(); zoomAt(Math.exp(-e.deltaY * 0.0015), e.offsetX, e.offsetY); }, { passive: false });
+window.addEventListener("keydown", (e) => {
+  if (document.activeElement === q) return;
+  const step = 60;
+  if (e.key === "/") { q.focus(); e.preventDefault(); }
+  else if (e.key === "+" || e.key === "=") zoomAt(1.4, W / 2, H / 2);
+  else if (e.key === "-") zoomAt(1 / 1.4, W / 2, H / 2);
+  else if (e.key === "0") { userMoved = false; fit(allIds); }
+  else if (e.key === "Escape") select(-1);
+  else if (e.key.startsWith("Arrow")) { userMoved = true; view.tx += e.key === "ArrowLeft" ? step : e.key === "ArrowRight" ? -step : 0; view.ty += e.key === "ArrowUp" ? step : e.key === "ArrowDown" ? -step : 0; draw(); }
+});
+new ResizeObserver(() => { resize(); if (!userMoved) fit(allIds); }).observe(stage);
+window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { readColors(); syncLegend(); renderPanel(); draw(); });
+
+// ---------- init ----------
+document.getElementById("sub").textContent = `${fmt(N)} files · ${fmt(NE)} direct imports · ${fmt(M.decls.reduce((a, b) => a + b, 0))} declarations · Mathlib ${D.commit.slice(0, 8)} · size = declarations, colour = broad group`;
+readColors(); syncLegend(); renderPanel();
+resize(); fit(allIds);
+</script>
+</body>
+</html>

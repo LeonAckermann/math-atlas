@@ -50,6 +50,12 @@ def _name_parts(s: str) -> list[tuple[str, bool]]:
     return parts
 
 
+# Congruence lemmas Lean realizes on demand for reserved names (Lean.Meta.mkHCongr / congr_simp /
+# match equation congruences). They attach to declarations from other packages (e.g. `Fin.mk.hcongr_3`),
+# are stored in whichever module first needed them, and Mathlib's api.jsonl does not list them.
+RESERVED_CONGR = re.compile(r"\.(hcongr_\d+|congr_simp|congr_eq_\d+)$")
+
+
 def is_internal_detail(name: str) -> bool:
     """Port of Lean.Name.isInternalDetail (Lean/Data/Name.lean); matched Lean exactly on all of
     Init/Std/Lean (25,252 names) in review. Mathlib's api.jsonl excludes exactly these names."""
@@ -193,7 +199,9 @@ def main() -> int:
         extra = ours_public - api.keys()
         extra_internal = sorted(n for n in extra if is_internal_detail(n))
         extra_unsafe = sorted(n for n in extra if n in unsafe and not is_internal_detail(n))
-        extra_other = sorted(n for n in extra if n not in unsafe and not is_internal_detail(n))
+        rest = [n for n in extra if n not in unsafe and not is_internal_detail(n)]
+        extra_reserved = sorted(n for n in rest if RESERVED_CONGR.search(n))
+        extra_other = sorted(n for n in rest if not RESERVED_CONGR.search(n))
         recon = {
             "api_names": len(api),
             "status": dict(status),
@@ -203,6 +211,8 @@ def main() -> int:
             "extra_public_mathlib": len(extra),
             "extra_internal_detail": len(extra_internal),
             "extra_unsafe": len(extra_unsafe),
+            "extra_reserved_congr": len(extra_reserved),
+            "extra_reserved_congr_sample": extra_reserved[:20],
             "extra_other": len(extra_other),
             "extra_other_sample": extra_other[:40],
         }
@@ -237,7 +247,8 @@ def main() -> int:
         check("every api.jsonl name accounted for", recon["missing_count"] == 0,
               f"{recon['missing_count']} missing of {recon['api_names']:,}")
         check("no unexplained extra names", recon["extra_other"] == 0,
-              f"{recon['extra_other']} public non-internal, non-unsafe Mathlib names not in api.jsonl")
+              f"{recon['extra_other']} public Mathlib names not in api.jsonl that are not internal, unsafe "
+              f"or on-demand congruence lemmas")
     else:
         check("every api.jsonl name accounted for", None, "api.jsonl not available")
 
@@ -294,7 +305,12 @@ def main() -> int:
         L.append("")
         L.append(f"Public Mathlib constants we have that api.jsonl does not: {recon['extra_public_mathlib']:,}. "
                  f"Of these, {recon['extra_internal_detail']:,} are `isInternalDetail` and {recon['extra_unsafe']:,} are `unsafe`; "
-                 f"api.jsonl excludes both by definition. {recon['extra_other']:,} are unexplained.")
+                 f"api.jsonl excludes both by definition. {recon.get('extra_reserved_congr', 0):,} are congruence lemmas "
+                 f"that Lean generates on demand for reserved names (`.hcongr_N`, `.congr_simp`, `.congr_eq_N`), "
+                 f"stored in the first Mathlib module that used them. {recon['extra_other']:,} are unexplained.")
+        if recon.get("extra_reserved_congr_sample"):
+            L.append("")
+            L.append("On-demand congruence lemmas: " + ", ".join(f"`{n}`" for n in recon["extra_reserved_congr_sample"]))
         if recon["missing_sample"]:
             L.append("")
             L.append("Missing sample: " + ", ".join(f"`{n}`" for n in recon["missing_sample"]))
