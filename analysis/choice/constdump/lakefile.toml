@@ -1,0 +1,7 @@
+name = "constdump"
+defaultTargets = ["constdump"]
+
+[[lean_exe]]
+name = "constdump"
+root = "Main"
+supportInterpreter = true

@@ -1,0 +1,135 @@
+# Where does the axiom of choice enter Mathlib? (analysis/choice/README.md)
+#
+#   gh workflow run choice                    # newest master-* tag
+#   gh workflow run choice -f ref=v4.36.0
+#
+# Dumps Mathlib's constant-level dependency graph (same rules as `#print axioms`), finds every theorem
+# that depends on Classical.choice, splits essential from proof-only uses, ranks single lemmas by how many
+# theorems they would free if re-proved without choice, and checks a 300-theorem sample against Lean's
+# own `#print axioms`. The report lands in the run summary; artifacts: choice-<ref> (report, targets,
+# origins, validation) and choice-dump-<ref> (the graph, 14 days). Actions are pinned to commit SHAs.
+name: choice
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "Mathlib tag or branch; 'latest' = newest master-* tag"
+        default: latest
+
+permissions:
+  contents: read
+
+concurrency:
+  group: choice
+  cancel-in-progress: false
+
+jobs:
+  analyse:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - name: Free disk
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
+          df -h /
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: atlas
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+
+      - name: Resolve Mathlib ref
+        env:
+          REF_IN: ${{ inputs.ref }}
+        run: |
+          url=https://github.com/leanprover-community/mathlib4
+          ref=$REF_IN
+          if [ "$ref" = latest ]; then
+            ref=$(git ls-remote --tags --refs "$url" 'master-*' | awk '{print $2}' | sed 's#refs/tags/##' | sort | tail -1)
+          fi
+          if [ -z "$(git ls-remote "$url" "refs/tags/$ref" "refs/heads/$ref")" ]; then
+            echo "::error::unknown Mathlib ref '$ref'"; exit 1
+          fi
+          echo "REF=$ref" >> "$GITHUB_ENV"
+          echo "SLUG=$(printf '%s' "$ref" | tr '/\\:"<>|*?' '---------')" >> "$GITHUB_ENV"
+
+      - name: Install elan
+        run: |
+          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh -o elan-init.sh
+          sh elan-init.sh -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+
+      - name: Clone Mathlib and fetch its cache
+        run: |
+          git clone --depth 1 --branch "$REF" https://github.com/leanprover-community/mathlib4 m
+          echo "MATHLIB_SHA=$(git -C m rev-parse HEAD)" >> "$GITHUB_ENV"
+          cat m/lean-toolchain
+          cd m
+          # curl on the runner has no retries for the cache tool; a second pass fetches what is missing
+          lake exe cache get || lake exe cache get
+          lake build --no-build Mathlib          # exits 3 if the cache is incomplete
+          rm -rf ~/.cache/mathlib
+          df -h /
+
+      - name: Build constdump with Mathlib's toolchain
+        run: |
+          cp m/lean-toolchain atlas/analysis/choice/constdump/lean-toolchain
+          cd atlas/analysis/choice/constdump && lake build
+
+      - name: Dump the constant-level graph
+        working-directory: m
+        run: |
+          t0=$(date +%s)
+          lake env ../atlas/analysis/choice/constdump/.lake/build/bin/constdump ../dump Mathlib
+          echo "dump took $(( $(date +%s) - t0 )) s"
+          du -sh ../dump
+
+      - name: Install Python dependencies
+        run: python -m pip install --quiet numpy==2.5.5 igraph==1.0.0
+
+      - name: Analyse
+        run: |
+          python atlas/analysis/choice/blame.py --dump dump --out out --roots Mathlib --lean-header "import Mathlib"
+          printf 'ref=%s\nmathlib_sha=%s\n' "$REF" "$MATHLIB_SHA" > out/source.txt
+          {
+            echo "Mathlib \`$REF\` (\`${MATHLIB_SHA:0:12}\`)"
+            echo
+            cat out/report.md
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Check a sample against Lean's #print axioms
+        working-directory: m
+        run: |
+          lake env lean --json ../out/Check.lean > ../out/axioms.jsonl || echo "lean exited with $? (errors are reported below)"
+          set +e
+          python ../atlas/analysis/choice/check_axioms.py ../out
+          status=$?
+          set -e
+          cat ../out/validation.md >> "$GITHUB_STEP_SUMMARY"
+          exit "$status"
+
+      - name: Pack the graph
+        if: always()
+        run: |
+          if [ -d dump ]; then tar -I 'zstd -10 -T0' -cf dump.tar.zst dump && ls -lh dump.tar.zst; fi
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: choice-${{ env.SLUG }}
+          path: out/
+          retention-days: 90
+          if-no-files-found: warn
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: choice-dump-${{ env.SLUG }}
+          path: dump.tar.zst
+          retention-days: 14
+          if-no-files-found: ignore
