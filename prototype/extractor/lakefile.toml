@@ -1,0 +1,8 @@
+name = "atlas_extract"
+defaultTargets = ["atlas-extract"]
+
+[[lean_exe]]
+name = "atlas-extract"
+root = "Main"
+# needed so that `importModules (loadExts := true)` can run environment-extension initializers
+supportInterpreter = true

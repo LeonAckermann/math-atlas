@@ -1,0 +1,9 @@
+{
+ "modules": 2419,
+ "constants": 212738,
+ "transparent": 34568,
+ "nodes": 90825,
+ "edges": 2093457,
+ "axioms": 12,
+ "_note": "Golden counts for atlas-extract on Init Std Lean with Lean v4.36.0 (validated 2026-12-10 on macOS arm64). Regenerate per toolchain (PLAN.md M1)."
+}

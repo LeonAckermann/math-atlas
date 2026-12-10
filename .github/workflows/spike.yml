@@ -1,0 +1,227 @@
+# M0 spike (PLAN.md §11): measure the real Mathlib extraction on a free GitHub-hosted runner.
+#
+#   gh workflow run spike-mathlib                          # default: v4.36.0 and the newest master-* tag
+#   gh workflow run spike-mathlib -f refs="master-2026-12-10"
+#
+# Cell v4.36.0 runs exactly the toolchain the extractor was validated on; cell "latest" tests
+# forward compatibility with Mathlib master. Each cell uploads raw-<ref> (extractor output +
+# metadata) and report-<ref> (report.md, metrics.json); the report also lands in the run summary.
+# The runner image (ImageOS/ImageVersion) is recorded with each measurement so later daily runs
+# can be compared like for like. Actions are pinned to commit SHAs.
+name: spike-mathlib
+
+on:
+  workflow_dispatch:
+    inputs:
+      refs:
+        description: "Space-separated Mathlib tags/branches; 'latest' = newest master-* tag"
+        default: "v4.36.0 latest"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: spike-mathlib
+  cancel-in-progress: false
+
+jobs:
+  resolve:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      matrix: ${{ steps.r.outputs.matrix }}
+    steps:
+      - id: r
+        env:
+          REFS: ${{ inputs.refs }}
+        run: |
+          url=https://github.com/leanprover-community/mathlib4
+          out=()
+          for ref in $REFS; do
+            if [ "$ref" = latest ]; then
+              ref=$(git ls-remote --tags --refs "$url" 'master-*' | awk '{print $2}' | sed 's#refs/tags/##' | sort | tail -1)
+            fi
+            if [ -z "$(git ls-remote "$url" "refs/tags/$ref" "refs/heads/$ref")" ]; then
+              echo "::error::unknown Mathlib ref '$ref'"; exit 1
+            fi
+            out+=("$ref")
+          done
+          # artifact names may not contain / \ : " < > | * ? (branches like bump/v4.38.0 do)
+          matrix=$(printf '%s\n' "${out[@]}" | sort -u \
+            | jq -R '{ref: ., slug: gsub("[/\\\\:\"<>|*?]"; "-")}' | jq -sc .)
+          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
+          echo "Cells: $matrix"
+
+  extract:
+    needs: resolve
+    runs-on: ubuntu-latest   # = Ubuntu 26.04 since Nov 2026; the exact image is recorded in meta/info.env
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        cell: ${{ fromJSON(needs.resolve.outputs.matrix) }}
+    env:
+      REF: ${{ matrix.cell.ref }}
+    steps:
+      - name: Record start time
+        run: echo "JOB_START=$(date +%s)" >> "$GITHUB_ENV"
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: atlas
+          persist-credentials: false
+
+      - name: Free disk
+        run: |
+          df -h /
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
+          df -h /
+          command -v /usr/bin/time >/dev/null || { sudo apt-get update -q && sudo apt-get install -y -q time; }
+
+      - name: Install elan
+        run: |
+          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh -o elan-init.sh
+          sh elan-init.sh -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+
+      - name: Clone Mathlib at ${{ matrix.cell.ref }}
+        run: |
+          git clone --depth 1 --branch "$REF" https://github.com/leanprover-community/mathlib4 m
+          echo "MATHLIB_SHA=$(git -C m rev-parse HEAD)" >> "$GITHUB_ENV"
+          echo "TOOLCHAIN=$(cat m/lean-toolchain)" >> "$GITHUB_ENV"
+          cat m/lean-toolchain
+
+      - name: Fetch Mathlib cache (Mathlib, Archive, Counterexamples)
+        working-directory: m
+        run: |
+          t0=$(date +%s)
+          # The runner's curl 8.18 makes the cache tool download without curl-level retries,
+          # so give it a second pass (it only fetches what is still missing).
+          lake exe cache get Mathlib Archive Counterexamples \
+            || lake exe cache get Mathlib Archive Counterexamples
+          echo "CACHE_GET_SECONDS=$(( $(date +%s) - t0 ))" >> "$GITHUB_ENV"
+          lake build --no-build Mathlib          # cache-completeness gate (exit 3 if anything is missing)
+          if lake build --no-build Archive Counterexamples; then
+            echo "ROOTS=Mathlib Archive Counterexamples" >> "$GITHUB_ENV"
+          else
+            echo "::warning::Archive/Counterexamples not fully cached; extracting Mathlib only"
+            echo "ROOTS=Mathlib" >> "$GITHUB_ENV"
+          fi
+          echo "PRIVATE_OLEANS=$(find .lake -name '*.olean.private' | wc -l)" >> "$GITHUB_ENV"
+          echo "LAKE_DU=$(du -sh .lake | cut -f1)" >> "$GITHUB_ENV"
+          # the downloaded .ltar archives are unpacked now; drop them to free 2-3 GB
+          du -sh ~/.cache/mathlib 2>/dev/null || true
+          rm -rf ~/.cache/mathlib
+          df -h /
+
+      - name: Build extractor with Mathlib's exact toolchain
+        run: |
+          cp m/lean-toolchain atlas/extractor/lean-toolchain
+          cd atlas/extractor && lake build
+
+      - name: Extract (measured)
+        working-directory: m
+        run: |
+          # sample free disk every 5 s while extracting (raw output is ~1-2 GB of JSONL)
+          ( while true; do df -k --output=avail / | tail -1; sleep 5; done ) > ../df-samples.txt &
+          sampler=$!
+          set +e
+          # shellcheck disable=SC2086  # $ROOTS is a list of module names: word splitting intended
+          /usr/bin/time -v lake env ../atlas/extractor/.lake/build/bin/atlas-extract ../raw $ROOTS 2> ../time.txt
+          status=$?
+          set -e
+          kill "$sampler" || true
+          echo "EXTRACT_END=$(date +%s)" >> "$GITHUB_ENV"
+          tail -30 ../time.txt
+          df -h /
+          exit "$status"
+
+      - name: Write metadata
+        if: always()
+        run: |
+          mkdir -p meta
+          cp time.txt meta/ 2>/dev/null || true
+          min_free=$(sort -n df-samples.txt 2>/dev/null | head -1)
+          {
+            echo "JOB_START=${JOB_START:-}"
+            echo "EXTRACT_END=${EXTRACT_END:-}"
+            echo "MATHLIB_REF=$REF"
+            echo "MATHLIB_SHA=${MATHLIB_SHA:-}"
+            echo "TOOLCHAIN=${TOOLCHAIN:-}"
+            echo "ROOTS=${ROOTS:-}"
+            echo "CACHE_GET_SECONDS=${CACHE_GET_SECONDS:-}"
+            echo "PRIVATE_OLEANS=${PRIVATE_OLEANS:-}"
+            echo "LAKE_DU=${LAKE_DU:-}"
+            echo "MIN_FREE_KB=${min_free:-}"
+            echo "RUNNER=${ImageOS:-}-${ImageVersion:-}"
+          } > meta/info.env
+          cat meta/info.env
+
+      - name: Pack
+        if: always()
+        run: |
+          paths=meta
+          [ -d raw ] && paths="raw meta"
+          # shellcheck disable=SC2086  # $paths is a list of directories
+          tar -I 'zstd -10 -T0' -cf raw.tar.zst $paths
+          ls -la raw.tar.zst
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: raw-${{ matrix.cell.slug }}
+          path: raw.tar.zst
+          retention-days: 14
+          compression-level: 0
+
+  report:
+    needs: [resolve, extract]
+    if: ${{ !cancelled() && needs.resolve.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        cell: ${{ fromJSON(needs.resolve.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        continue-on-error: true
+        with:
+          name: raw-${{ matrix.cell.slug }}
+
+      - name: Unpack
+        run: |
+          [ -f raw.tar.zst ] && tar -I zstd -xf raw.tar.zst || echo "no raw artifact"
+          ls -la
+
+      - name: Fetch Mathlib's declaration list for the same commit
+        continue-on-error: true
+        env:
+          # Downloading another public repo's artifact works with the workflow token; the optional
+          # MATHLIB_READ_TOKEN secret (fine-grained, read-only) is a fallback if that ever changes.
+          MATHLIB_TOKEN: ${{ secrets.MATHLIB_READ_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha=$(sed -n 's/^MATHLIB_SHA=//p' meta/info.env)
+          [ -n "$sha" ] || { echo "no Mathlib sha recorded"; exit 1; }
+          python3 -u scripts/archive_import_graph.py --commit "$sha" --out ig
+
+      - name: Report
+        run: |
+          api=""
+          for f in ig/api.jsonl ig/decls.txt; do
+            if [ -f "$f" ]; then api="--api $f"; break; fi
+          done
+          # shellcheck disable=SC2086  # $api is either empty or "--api FILE"
+          python3 scripts/m0_report.py --raw raw --meta meta $api --out report
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: report-${{ matrix.cell.slug }}
+          path: report
+          retention-days: 90

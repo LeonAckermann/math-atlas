@@ -1,0 +1,9 @@
+.lake/
+.cache/
+raw/
+node_modules/
+dist/
+__pycache__/
+.venv/
+extractor/out-*/
+.DS_Store

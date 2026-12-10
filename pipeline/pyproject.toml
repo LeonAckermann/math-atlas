@@ -1,0 +1,26 @@
+[project]
+name = "atlas"
+version = "0.1.0"
+description = "math-atlas graph pipeline: Lean extractor output to Parquet snapshots and web bundles"
+readme = "README.md"
+requires-python = ">=3.13"
+dependencies = [
+    "igraph>=1.0.0",
+    "numpy>=2.5.5",
+    "polars>=2.2.0",
+    "pyarrow>=26.0.1",
+    "pyyaml>=6.0.4",
+    "scipy>=1.18.1",
+]
+
+[project.scripts]
+atlas = "atlas:main"
+
+[build-system]
+requires = ["uv_build>=0.13.7,<0.14.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+]

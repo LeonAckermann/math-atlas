@@ -1,0 +1,43 @@
+# Archive Mathlib's daily `import-graph` CI artifact (api.jsonl, crossrefs.json, imports.json,
+# import_graph.dot) before GitHub deletes it after 90 days (PLAN.md §8). One zip per
+# master-YYYY-MM-DD tag, stored as assets of this repo's Release `history-<year>`
+# (created with --latest=false, so it never becomes the repo's "latest" release).
+# Idempotent: tags already archived are skipped. The first run backfills everything still available.
+# Do not enable GitHub's 'immutable releases' for this repo: assets are added to a published release daily.
+name: history
+
+on:
+  schedule:
+    - cron: "41 11 * * *"   # after Mathlib's daily 10:00 UTC master-* tag
+  workflow_dispatch:
+    inputs:
+      days:
+        description: "Look back this many days"
+        default: "100"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: history
+  cancel-in-progress: false
+
+jobs:
+  archive:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: write   # create the history-<year> release and upload assets
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Archive import-graph artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+          # Optional: fine-grained read-only PAT, used only for reading mathlib4's artifacts,
+          # in case the workflow token is refused for another repository's artifacts.
+          MATHLIB_TOKEN: ${{ secrets.MATHLIB_READ_TOKEN }}
+          DAYS: ${{ inputs.days || '100' }}
+        run: python3 -u scripts/archive_import_graph.py --days "$DAYS" --repo "$GITHUB_REPOSITORY"
