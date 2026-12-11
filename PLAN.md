@@ -636,7 +636,11 @@ Measured on core, cumulative share of raw edges kept: folding leaves 75.8%; drop
     | api.jsonl names missing | 0 | 0 |
 
     Cone p95 (numpy, runner): ancestors about 5 ms; all-edge descendants of hub sources 80–120 ms; uniform sources about 2 ms. Route p95: about 35 ms.
-  - Open: on master only 5,791 of 11,408 modules get a `doc_title`, against 8,217 of 11,245 on v4.36.0. Investigate before M2 labels depend on it.
+  - **Fixed: module titles from Verso docs** (b5b436e).
+    - Mathlib master turned on `set_option doc.verso true` in about 2,500 files, and Verso module docs live in a separate environment extension. Only 5,791 of 11,408 master modules had a `doc_title`.
+    - Spike run 48770274088: now 9,730 titled.
+    - Of the 2,556 modules that had lost their title, 2,548 have one again, and 2,542 of them exactly match their v4.36.0 title.
+    - The 8 still untitled are now import-only re-export files with no module doc.
 
 ```bash
 # Reproduce the core measurement locally (no downloads)
