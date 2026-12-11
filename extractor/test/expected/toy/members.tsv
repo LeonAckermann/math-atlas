@@ -603,3 +603,6 @@ instReprPt	instReprPt	self	self		Toy.Basic
 instReprPt.repr	instReprPt	aux	prefix-range		Toy.Basic
 toyAttr	toyAttr	self	self		Toy.Ext
 usesPrivHelper	usesPrivHelper	self	self		Toy.Priv
+versoDummy	versoDummy	self	self		Toy.Verso
+versoEdgeDummy	versoEdgeDummy	self	self		Toy.VersoEdge
+versoHeadDummy	versoHeadDummy	self	self		Toy.VersoHead

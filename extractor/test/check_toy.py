@@ -512,7 +512,8 @@ def run_cases(t: Toy, C: Checker) -> None:
     # ---- C27 modules and imports
     C.case("C27", "modules.jsonl: ids, pkg, n_const, imports with is_exported/is_meta")
     order = [raw.module_names[i] for i in t.toy_mods]
-    C.check(order == ["Toy.Ext", "Toy.Basic", "Toy.Fold", "Toy.Flags", "Toy.Priv", "Toy.Docs", "Toy"],
+    C.check(order == ["Toy.Ext", "Toy.Basic", "Toy.Fold", "Toy.Flags", "Toy.Priv", "Toy.Docs", "Toy.Verso",
+                      "Toy.VersoHead", "Toy.VersoEdge", "Toy"],
             f"Toy module order {order}")
 
     def imports(mod):
@@ -522,7 +523,8 @@ def run_cases(t: Toy, C: Checker) -> None:
             f"Toy.Basic imports (public meta import Toy.Ext): {imports('Toy.Basic')}")
     C.check(imports("Toy.Ext")[-1] == ["Lean", True, False], f"Toy.Ext imports: {imports('Toy.Ext')}")
     C.check(imports("Toy.Flags")[-1] == ["Toy.Fold", True, False], f"Toy.Flags imports: {imports('Toy.Flags')}")
-    C.check([x[0] for x in imports("Toy")[2:]] == ["Toy.Basic", "Toy.Fold", "Toy.Flags", "Toy.Priv", "Toy.Docs"],
+    C.check([x[0] for x in imports("Toy")[2:]] == ["Toy.Basic", "Toy.Fold", "Toy.Flags", "Toy.Priv", "Toy.Docs",
+                                                   "Toy.Verso", "Toy.VersoHead", "Toy.VersoEdge"],
             f"Toy imports: {imports('Toy')}")
     C.check((t.module("Toy") or {}).get("n_const") == 0, "root module Toy has no constants")
     C.check(all(raw.modules[i]["pkg"] == "Toy" for i in t.toy_mods), "pkg of Toy modules")
@@ -671,6 +673,17 @@ def run_cases(t: Toy, C: Checker) -> None:
     C.check(set(t.out_edges.get("Fold.isZero", {})) == set(t.out_edges.get("Flags.f1", {})),
             f"Fold.isZero has the same edges as the identical Flags.f1: {t.out_edges.get('Fold.isZero')}")
     edge("Flags.isZero_zero", "Fold.isZero", side=3, pos=0)
+
+    # ---- C44 Verso module docs
+    C.case("C44", "doc_title from Verso module docs (set_option doc.verso true)")
+    for mod, title in {
+        "Toy.Verso": "Verso module docs keep emphasis text, `code` and link text in titles.",
+        "Toy.VersoHead": "Verso notes on `List.map` and $x^2$",
+        "Toy.VersoEdge": "Verso edge title",
+    }.items():
+        m = t.module(mod)
+        got = None if m is None else m["doc_title"]
+        C.check(m is not None and got == title, f"{mod}: doc_title {got!r}, expected {title!r}")
 
     # ---- C34 unit.json
     C.case("C34", "unit.json metadata, deps from ATLAS_MANIFEST, counts")

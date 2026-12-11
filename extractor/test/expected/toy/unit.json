@@ -3,24 +3,24 @@
   "axioms": 13,
   "capped_nodes": 0,
   "capped_transparent": 0,
-  "constants": 213157,
+  "constants": 213160,
   "dangling": 0,
-  "edges": 2116990,
+  "edges": 2116999,
   "edges_pos": {
-   "explicit": 1330819,
+   "explicit": 1330825,
    "implicit": 281751,
-   "inst_implicit": 504420,
+   "inst_implicit": 504423,
    "other": 0
   },
   "edges_side": {
-   "both": 560796,
+   "both": 560799,
    "type": 87304,
-   "value": 1468890
+   "value": 1468896
   },
   "fold_cycles": 0,
-  "modules": 2426,
-  "modules_with_title": 894,
-  "nodes": 90462,
+  "modules": 2429,
+  "modules_with_title": 921,
+  "nodes": 90465,
   "repeated_const_entries": 186,
   "roles": {
    "alias": 530,
@@ -28,7 +28,7 @@
    "companion": 40256,
    "ctor": 4936,
    "projection": 7189,
-   "self": 90462,
+   "self": 90465,
    "transparent": 34589
   },
   "struct_parents": 233,
@@ -52,9 +52,9 @@
  "extractor_sha": "toy-test",
  "max_depth": 10000,
  "memo": {
-  "fold": 213157,
-  "node_expansions": 8454867,
-  "node_ids": 90462,
+  "fold": 213160,
+  "node_expansions": 8454873,
+  "node_ids": 90465,
   "trans": 24264,
   "trans_entries": 500622,
   "trans_expansions": 2339446

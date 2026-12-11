@@ -42,7 +42,7 @@ cd pipeline && uv run python ../scripts/bench_graph.py --raw ../.cache/core --ou
 with `--api-roots` (module roots to reconcile, default `Mathlib`), `--tarball raw.tar.zst` and
 `--strict` (exit 1 if a check fails). Without `uv`, `pip install numpy scipy` into a venv works too.
 The extractor's own tests run without Mathlib as well: `bash extractor/test/run_toy.sh` (toy package,
-44 fold/flag/edge/title cases and the exit codes) and `python3 extractor/test/rawcheck.py
+45 fold/flag/edge/title cases and the exit codes) and `python3 extractor/test/rawcheck.py
 invariants|same|golden …` (what `ci.yml` runs on Lean core).
 
 Against Mathlib, from a Mathlib checkout with its cache (`lake exe cache get`):

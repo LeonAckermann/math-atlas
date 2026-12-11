@@ -1153,3 +1153,12 @@ usesPrivHelper	_private.Toy.Priv.0.helper	2	0
 usesPrivHelper	instAddNat	1	2
 usesPrivHelper	instHAdd	1	2
 usesPrivHelper	instOfNatNat	1	2
+versoDummy	Nat	3	0
+versoDummy	OfNat	2	0
+versoDummy	instOfNatNat	2	2
+versoEdgeDummy	Nat	3	0
+versoEdgeDummy	OfNat	2	0
+versoEdgeDummy	instOfNatNat	2	2
+versoHeadDummy	Nat	3	0
+versoHeadDummy	OfNat	2	0
+versoHeadDummy	instOfNatNat	2	2

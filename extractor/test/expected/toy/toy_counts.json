@@ -1,15 +1,15 @@
 {
- "modules": 7,
- "nodes": 133,
- "constants": 605,
- "edges": 1155,
+ "modules": 10,
+ "nodes": 136,
+ "constants": 608,
+ "edges": 1164,
  "roles": {
   "alias": 7,
   "aux": 92,
   "companion": 279,
   "ctor": 33,
   "projection": 40,
-  "self": 133,
+  "self": 136,
   "transparent": 21
  },
  "rules": {
@@ -53,7 +53,7 @@
   "ctor ctor": 33,
   "projection parent-proj": 4,
   "projection proj": 36,
-  "self self": 133,
+  "self self": 136,
   "transparent aux:_arg_pusher": 1,
   "transparent aux:_aux_": 2,
   "transparent aux:_proof_": 6,
@@ -66,7 +66,7 @@
  "kinds": {
   "axiom": 1,
   "class": 9,
-  "def": 46,
+  "def": 49,
   "inductive": 5,
   "instance": 20,
   "opaque": 3,
@@ -75,13 +75,13 @@
  },
  "edges_side": {
   "1": 81,
-  "2": 783,
-  "3": 291
+  "2": 789,
+  "3": 294
  },
  "edges_pos": {
-  "0": 769,
+  "0": 775,
   "1": 112,
-  "2": 274
+  "2": 277
  },
  "flags": {
   "simp": 8,

@@ -205,7 +205,28 @@ a heading or a list item; the sentence ends after `.`, `?` or `!` followed by wh
 A heading's closing `#` run is removed only after whitespace (`# Notes on C#` keeps its `#`).
 Whitespace runs collapse to one space; titles over 120 code points become the first 119 plus `…`.
 Null without such a doc, and always null at `ATLAS_LEVEL=exported` (module docs live only in the
-server/private oleans). Core: 889 of 2,419 modules have a title.
+server/private oleans). Core: 913 of 2,419 modules have a title.
+
+**Verso module docs.** In files with `set_option doc.verso true`, module docs are stored by
+`versoModuleDocExt` and read with `getVersoModuleDoc?`, not `getModuleDoc?`. A module has one
+kind or the other: Lean rejects mixing them. The same rules are applied to the parsed snippet
+structure; the text is never re-parsed as Markdown, so a literal `#`, ```` ``` ```` or `~~~` in Verso
+text cannot act as a heading or fence:
+- **Which snippet:** the first non-blank one, only if it starts before the first declaration.
+  An empty container (left by `{open}`) is blank; a code block is not.
+- **Title:** its first level-0 section (`#`; Verso level n is Markdown level n+1) wins. Otherwise
+  the first sentence of its first paragraph. Otherwise, when it has only sections, its first
+  section.
+- **First paragraph:** code blocks are skipped. A list contributes its first item's text without
+  the marker; a block quote, its text. A paragraph without visible text (a lone footnote) is
+  skipped.
+- **Section titles:** a closing `#` run after whitespace is dropped, as for Markdown.
+- **Inline text:** code keeps its backticks (a CommonMark code span); math becomes `$…$` or
+  `$$…$$`. Emphasis, links and roles keep only their text, images their alt text, and footnotes
+  are dropped. Escapes are resolved by the Verso parser (`\#` → `#`).
+
+Between the v4.36.0 tag and `master-2026-12-11`, Mathlib turned this on in about 2,500 files.
+Before this rule, those 2,556 modules lost their title.
 
 ## Environment variables
 
@@ -245,7 +266,7 @@ write_ms= capped= aliases=`. stderr: `[atlas-extract] imported …`, `folded N c
 pos: 1,330,050 explicit, 281,639 implicit, 504,146 inst-implicit, 0 unknown), 12 axioms, 523
 aliases, 0 capped; about 10 s and 1.45 GB RSS. The golden file
 `extractor/test/expected/core-counts.v4.36.0.json` holds every count; the toy package
-`extractor/test/Toy` (44 cases, `extractor/test/run_toy.sh`) pins the fold, flag, edge and title
+`extractor/test/Toy` (45 cases, `extractor/test/run_toy.sh`) pins the fold, flag, edge and title
 rules.
 
 ## Known limitations

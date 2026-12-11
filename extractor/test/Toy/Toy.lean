@@ -4,3 +4,6 @@ import Toy.Fold
 import Toy.Flags
 import Toy.Priv
 import Toy.Docs
+import Toy.Verso
+import Toy.VersoHead
+import Toy.VersoEdge

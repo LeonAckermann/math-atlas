@@ -1,7 +1,10 @@
-{"name": "Toy", "pkg": "Toy", "n_const": 0, "doc_title": null, "imports": [["Init", true, false], ["Init", true, true], ["Toy.Basic", true, false], ["Toy.Fold", true, false], ["Toy.Flags", true, false], ["Toy.Priv", true, false], ["Toy.Docs", true, false]]}
+{"name": "Toy", "pkg": "Toy", "n_const": 0, "doc_title": null, "imports": [["Init", true, false], ["Init", true, true], ["Toy.Basic", true, false], ["Toy.Fold", true, false], ["Toy.Flags", true, false], ["Toy.Priv", true, false], ["Toy.Docs", true, false], ["Toy.Verso", true, false], ["Toy.VersoHead", true, false], ["Toy.VersoEdge", true, false]]}
 {"name": "Toy.Basic", "pkg": "Toy", "n_const": 61, "doc_title": null, "imports": [["Init", true, false], ["Init", true, true], ["Toy.Ext", true, true]]}
 {"name": "Toy.Docs", "pkg": "Toy", "n_const": 1, "doc_title": "Notes on C#", "imports": [["Init", true, false], ["Init", true, true]]}
 {"name": "Toy.Ext", "pkg": "Toy", "n_const": 2, "doc_title": "Environment-extension test (toy v1.5): a custom attribute registered through `initialize`.", "imports": [["Init", true, false], ["Init", true, true], ["Lean", true, false]]}
 {"name": "Toy.Flags", "pkg": "Toy", "n_const": 82, "doc_title": "Flags, deprecation, sorry, and edge side/position cases for atlas-extract.", "imports": [["Init", true, false], ["Init", true, true], ["Toy.Fold", true, false]]}
 {"name": "Toy.Fold", "pkg": "Toy", "n_const": 455, "doc_title": "Fold cases: structures, classes and inductives", "imports": [["Init", true, false], ["Init", true, true]]}
 {"name": "Toy.Priv", "pkg": "Toy", "n_const": 4, "doc_title": "This module doc is a deliberately long first sentence without any heading, written so that the extracted doc_title must…", "imports": [["Init", true, false], ["Init", true, true], ["Toy.Basic", true, false]]}
+{"name": "Toy.Verso", "pkg": "Toy", "n_const": 1, "doc_title": "Verso module docs keep emphasis text, `code` and link text in titles.", "imports": [["Init", true, false], ["Init", true, true]]}
+{"name": "Toy.VersoEdge", "pkg": "Toy", "n_const": 1, "doc_title": "Verso edge title", "imports": [["Init", true, false], ["Init", true, true]]}
+{"name": "Toy.VersoHead", "pkg": "Toy", "n_const": 1, "doc_title": "Verso notes on `List.map` and $x^2$", "imports": [["Init", true, false], ["Init", true, true]]}

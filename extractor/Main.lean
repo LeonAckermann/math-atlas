@@ -719,6 +719,16 @@ def isListItem (line : String) : Bool :=
       | c :: ' ' :: _ => c == '.' || c == ')'
       | _ => false
 
+/-- Up to and including the first `.`, `?` or `!` that is followed by whitespace or the end. -/
+def cutSentence (cs : List Char) : List Char :=
+  let rec go (cs : List Char) (acc : List Char) : List Char :=
+    match cs with
+    | [] => acc.reverse
+    | c :: rest =>
+      if (c == '.' || c == '?' || c == '!') && (rest.head?.all Char.isWhitespace) then (c :: acc).reverse
+      else go rest (c :: acc)
+  go cs []
+
 /-- First sentence of the first paragraph (it ends at a blank line, a heading or a list item): up
 to the first `.`, `?` or `!` followed by whitespace or the end of the paragraph. -/
 def firstSentence (lines : List String) : List Char :=
@@ -727,14 +737,7 @@ def firstSentence (lines : List String) : List Char :=
     | [] => []
     | l :: rest => if (headingText? l).isSome then [] else
       l :: rest.takeWhile fun l => !isBlankLine l && (headingText? l).isNone && !isListItem l
-  let para := collapseWs (String.intercalate " " para).toList
-  let rec cut (cs : List Char) (acc : List Char) : List Char :=
-    match cs with
-    | [] => acc.reverse
-    | c :: rest =>
-      if (c == '.' || c == '?' || c == '!') && (rest.head?.all Char.isWhitespace) then (c :: acc).reverse
-      else cut rest (c :: acc)
-  cut para []
+  cutSentence (collapseWs (String.intercalate " " para).toList)
 
 /-- Module title (v1 rules). Only the first non-blank module doc is considered, and only if it
 starts before the module's first declaration (`firstDeclLine`): later `/-! ## section -/` docs
@@ -751,6 +754,89 @@ def docTitle (docs : Array ModuleDoc) (firstDeclLine : Option Nat) : Option Stri
     match (lines.dropWhile isBlankLine).head?.bind headingText? with
     | some (_, h) => capTitle h
     | none => capTitle (firstSentence lines)
+
+/-- A CommonMark code span for `s`: a backtick fence one longer than the longest backtick run in
+`s`, padded with a space on both sides when `s` starts or ends with a backtick. -/
+def codeSpan (s : String) : String :=
+  let (_, longest) := s.foldl (init := (0, 0)) fun (cur, best) c =>
+    if c == '`' then (cur + 1, max best (cur + 1)) else (0, best)
+  let fence := "".pushn '`' (longest + 1)
+  let pad := if s.startsWith "`" || s.endsWith "`" then " " else ""
+  fence ++ pad ++ s ++ pad ++ fence
+
+/-- Plain text of Verso inline content, so titles read like those from Markdown docs: code keeps
+backticks (`codeSpan`), math gets `$…$` / `$$…$$`; emphasis, links and roles keep only their text,
+images their alt text; footnotes are dropped. Escapes are already resolved by the Verso parser. -/
+partial def versoInlineText {i : Type} : Doc.Inline i → String
+  | .text s => s
+  | .emph c | .bold c | .concat c | .link c _ | .other _ c => String.join (c.toList.map versoInlineText)
+  | .code s => codeSpan s
+  | .math .inline s => "$" ++ s ++ "$"
+  | .math .display s => "$$" ++ s ++ "$$"
+  | .linebreak _ => " "
+  | .footnote _ _ => ""
+  | .image alt _ => alt
+
+/-- Inline content as title characters: whitespace runs (line breaks too) collapsed, trimmed. -/
+def versoInlinesTitle {i : Type} (c : Array (Doc.Inline i)) : List Char :=
+  collapseWs (String.join (c.toList.map versoInlineText)).toList
+
+/-- A Verso section title as title characters. Verso keeps a closing `#` run as text (`# Title ##`
+has the title "Title ##"); it is removed here when it follows whitespace, as `headingText?` does for
+Markdown (CommonMark), so `# Notes on C#` keeps its `#`. -/
+def versoSectionTitle {i b p : Type} (part : Doc.Part i b p) : List Char :=
+  let cs := versoInlinesTitle part.title
+  let r := cs.reverse
+  let hs := r.takeWhile (· == '#')
+  if hs.isEmpty then cs
+  else match r.drop hs.length with
+    | [] => []
+    | c :: _ => if c.isWhitespace then collapseWs (r.drop hs.length).reverse else cs
+
+/-- Whether a Verso block has source content: an empty container (`Block.empty`, which the `{open}`
+and `{set_option}` doc commands leave) does not; a code block does, as in Markdown. -/
+partial def versoBlockNonBlank {i b : Type} : Doc.Block i b → Bool
+  | .para c => !c.isEmpty
+  | .code _ => true
+  | .ul items | .ol _ items => !items.isEmpty
+  | .dl items => !items.isEmpty
+  | .blockquote c | .concat c | .other _ c => c.any versoBlockNonBlank
+
+/-- The first paragraph of a Verso block sequence in reading order, as `docTitle`'s Markdown rule
+reads it: code blocks are skipped (Markdown blanks fenced code), a list or description list
+contributes its first item's text without the marker, block quotes and other containers their
+first paragraph; paragraphs without visible text (a lone footnote reference) are skipped. -/
+partial def versoFirstPara? {i b : Type} (blocks : Array (Doc.Block i b)) : Option (Array (Doc.Inline i)) :=
+  blocks.findSome? fun
+    | .para c => if (versoInlinesTitle c).isEmpty then none else some c
+    | .code _ => none
+    | .ul items | .ol _ items => items.findSome? (versoFirstPara? ·.contents)
+    | .dl items => items.findSome? fun it => if (versoInlinesTitle it.term).isEmpty then none else some it.term
+    | .blockquote c | .concat c | .other _ c => versoFirstPara? c
+
+/-- Module title from Verso module docs (`set_option doc.verso true`: stored by
+`versoModuleDocExt`, read with `getVersoModuleDoc?`), with `docTitle`'s rules applied to the
+snippet structure instead of re-parsed Markdown text, so literal `#`, ``` or ~~~ in Verso text never
+act as headings or fences: the first non-blank snippet, only if it starts before the first
+declaration; its first level-0 section (`#`) wins; else its first paragraph's first sentence; else
+(no paragraph, only sections) its first section. Verso header level n is Markdown level n+1. -/
+def versoTitle (snips : Array VersoModuleDocs.Snippet) (firstDeclLine : Option Nat) : Option String := do
+  let s ← snips.find? fun s => !s.sections.isEmpty || s.text.any versoBlockNonBlank
+  if let some l := firstDeclLine then guard (s.declarationRange.pos.line < l)
+  match s.sections.find? (·.1 == 0) with
+  | some (_, _, p) => capTitle (versoSectionTitle p)
+  | none =>
+    match versoFirstPara? s.text with
+    | some c => capTitle (cutSentence (versoInlinesTitle c))
+    | none => do let (_, _, p) ← s.sections[0]?; capTitle (versoSectionTitle p)
+
+/-- Module title from whichever kind of module doc the module has. Lean rejects mixing the two in
+one module ("Can't add Verso-format module docs because there is already Markdown-format content
+present", and the converse), so Verso snippets, when present, are the module's docs. -/
+def moduleTitle (env : Environment) (mod : Name) (firstDeclLine : Option Nat) : Option String :=
+  let vs := (getVersoModuleDoc? env mod).getD #[]
+  if vs.isEmpty then (getModuleDoc? env mod).bind (docTitle · firstDeclLine)
+  else versoTitle vs firstDeclLine
 
 def jstr (s : String) : String := (Json.str s).compress
 def jbool (b : Bool) : String := if b then "true" else "false"
@@ -898,10 +984,13 @@ def run (cfg : Config) : M UInt32 := do
         unless seen.contains (j, imp.isExported, imp.isMeta) do
           seen := seen.insert (j, imp.isExported, imp.isMeta)
           imps := imps.push s!"[{j},{jbool imp.isExported},{jbool imp.isMeta}]"
-    -- [toolchain-sensitive] `getModuleDoc?` / `ModuleDoc.declarationRange`; module docs are stored
-    -- only at the server/private olean level, so every title is null with ATLAS_LEVEL=exported
+    -- [toolchain-sensitive] `getModuleDoc?` / `ModuleDoc.declarationRange`, and for files with
+    -- `set_option doc.verso true` `getVersoModuleDoc?` / `VersoModuleDocs.Snippet` / `Doc.Inline`,
+    -- `Doc.Block`, `Doc.Part`, `Doc.MathMode`, `Doc.ListItem`, `Doc.DescItem` (identical in v4.36.0,
+    -- v4.37.0-rc2 and lean4 master of 2026-12-11); module docs of both kinds are stored only at the server/private olean
+    -- level, so every title is null with ATLAS_LEVEL=exported
     let firstDecl := if firstLine[i]! == 0 then none else some firstLine[i]!
-    let title := (getModuleDoc? env name).bind (docTitle · firstDecl)
+    let title := moduleTitle env name firstDecl
     if title.isSome then nTitled := nTitled + 1
     oMod ← oMod.add s!"\{\"i\":{i},\"name\":{jstr name.toString},\"pkg\":{jstr name.getRoot.toString},\"n_const\":{nConst[i]!},\"doc_title\":{(jnull? title).compress},\"imports\":[{",".intercalate imps.toList}]}\n"
   let mut writeNs ← oMod.close
