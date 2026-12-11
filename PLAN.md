@@ -618,11 +618,25 @@ Measured on core, cumulative share of raw edges kept: folding leaves 75.8%; drop
 
 **Status (2026-12-11).**
 - **M0 is done.** The repo is public, `history` archives Mathlib's daily declaration lists, and the spike ran on both cells. The decision is in [docs/adr/0001-mathlib-extraction.md](docs/adr/0001-mathlib-extraction.md): the free runner is enough (≈1 min extraction, 7.6–7.9 GiB peak RSS).
-- **M1 (extractor v1) is complete locally.**
+- **M1 (extractor v1) is done.**
   - The extractor writes the full atlas-raw/1 contract ([docs/atlas-raw-1.md](docs/atlas-raw-1.md)).
   - `ci.yml` runs the golden toy test (44 fold cases), two core runs with a byte-identical check, invariants including "edges stay within imports", and the toolchain-keyed golden counts.
   - `spike.yml` runs `raw_report.py --strict` and `bench_graph.py`.
-  - The Mathlib-scale acceptance (≤ 10 min, ≤ 12 GB, `raw.tar.zst` ≤ 150 MB) is checked by the next `spike-mathlib` run.
+  - **Mathlib run 48763351734, all checks PASS:**
+
+    | | v4.36.0 | master-2026-12-11 (Lean 4.37.0-rc2) |
+    |---|---|---|
+    | import + extraction | 67 s | 73 s |
+    | peak RSS | 8.2 GB | 8.6 GB |
+    | `raw.tar.zst` | 50 MB | 51 MB |
+    | nodes | 410,849 | 418,294 |
+    | edges | 13.28M | 13.55M |
+    | capped nodes | 0 | 0 |
+    | edges or folds outside imports | 0 | 0 |
+    | api.jsonl names missing | 0 | 0 |
+
+    Cone p95 (numpy, runner): ancestors about 5 ms; all-edge descendants of hub sources 80–120 ms; uniform sources about 2 ms. Route p95: about 35 ms.
+  - Open: on master only 5,791 of 11,408 modules get a `doc_title`, against 8,217 of 11,245 on v4.36.0. Investigate before M2 labels depend on it.
 
 ```bash
 # Reproduce the core measurement locally (no downloads)
