@@ -1,9 +1,46 @@
 {
+ "_note": "Golden atlas-raw/1 counts of `atlas-extract out Init Std Lean` (extractor v1) for Lean v4.36.0, validated 2026-12-11 on macOS arm64. Checked by `python3 extractor/test/rawcheck.py golden OUT --toolchain-file extractor/lean-toolchain --golden-dir extractor/test/expected --require` (ci.yml): toolchain/roots/olean_level/edges_mode against unit.json, every other key against unit.json `counts` (objects per sub-key). Regenerate per toolchain with `rawcheck.py golden OUT FILE --update` (keeps this note; say why the numbers moved). Changes vs M0 (212738 constants, 34568 transparent, 90825 nodes, 2093457 edges): 186 repeated constNames entries of on-demand realized constants are listed once; 523 @[deprecated] aliases fold into their target; edges of folded aliases and self-edges disappear; member bodies the prototype orphaned under 132 dangling representatives count. Changes vs the first v1 run (90302 nodes, 34566 transparent, 2089568 edges, 979 titled modules), from the M1 review fixes: +35 nodes for human-written declarations that the companion name rules folded away (21 `X.ofNat` such as Fin.ofNat/BitVec.ofNat, Bool.rec_eq, Nat.succ.inj, Acc.ndrec, ...: name-rule companions now need no range of their own and `rec_`/`below_`/`brecOn_` a numeric suffix) and -8 nodes for non-subobject parent projections (D.toC of documented diamonds, now folded by getStructureParentInfo, so all 219 `parents` pairs have an edge); +2 transparent macro-scoped helpers whose name prefix lies in a module they do not import; edges +26267 net (17542 removed, 43809 added, 7820 changed side/pos): another declaration's cached `_proof_`/`_simp_` lemma now passes through to its dependencies and its matcher contributes nothing (removes false edges such as Array.foldlM_empty -> Array.isEqv and adds the real proof dependencies, e.g. the omega lemmas), members of other modules, notation/autoParam helpers, unsafe members of safe nodes (532 -> getObjTagNat) and equation-lemma proofs no longer add value edges (the 322 edges into non-imported modules are gone); 90 module doc_titles became null (only a module doc before the first declaration titles a module).",
+ "toolchain": "4.36.0",
+ "roots": [
+  "Init",
+  "Std",
+  "Lean"
+ ],
+ "olean_level": "private",
+ "edges_mode": "all",
  "modules": 2419,
- "constants": 212738,
+ "constants": 212552,
+ "nodes": 90329,
  "transparent": 34568,
- "nodes": 90825,
- "edges": 2093457,
+ "edges": 2115835,
  "axioms": 12,
- "_note": "Golden counts for atlas-extract on Init Std Lean with Lean v4.36.0 (validated 2026-12-10 on macOS arm64). Regenerate per toolchain (PLAN.md M1)."
+ "edges_side": {
+  "type": 87223,
+  "value": 1468107,
+  "both": 560505
+ },
+ "edges_pos": {
+  "explicit": 1330050,
+  "implicit": 281639,
+  "inst_implicit": 504146,
+  "other": 0
+ },
+ "roles": {
+  "self": 90329,
+  "ctor": 4903,
+  "companion": 39977,
+  "projection": 7149,
+  "aux": 35103,
+  "alias": 523,
+  "transparent": 34568
+ },
+ "uses_sorry": 0,
+ "struct_parents": 219,
+ "modules_with_title": 889,
+ "repeated_const_entries": 186,
+ "capped_nodes": 0,
+ "capped_transparent": 0,
+ "fold_cycles": 0,
+ "dangling": 0,
+ "tsv_escaped": 0
 }

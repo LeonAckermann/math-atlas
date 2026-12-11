@@ -1,0 +1,79 @@
+{
+ "counts": {
+  "axioms": 13,
+  "capped_nodes": 0,
+  "capped_transparent": 0,
+  "constants": 213157,
+  "dangling": 0,
+  "edges": 2116990,
+  "edges_pos": {
+   "explicit": 1330819,
+   "implicit": 281751,
+   "inst_implicit": 504420,
+   "other": 0
+  },
+  "edges_side": {
+   "both": 560796,
+   "type": 87304,
+   "value": 1468890
+  },
+  "fold_cycles": 0,
+  "modules": 2426,
+  "modules_with_title": 894,
+  "nodes": 90462,
+  "repeated_const_entries": 186,
+  "roles": {
+   "alias": 530,
+   "aux": 35195,
+   "companion": 40256,
+   "ctor": 4936,
+   "projection": 7189,
+   "self": 90462,
+   "transparent": 34589
+  },
+  "struct_parents": 233,
+  "transparent": 34589,
+  "tsv_escaped": 0,
+  "uses_sorry": 4
+ },
+ "deps": [
+  {
+   "name": "batteries",
+   "rev": "a8b5c3ad8a3ecdd9b7d2a1b0e4f6c7d8e9f0a1b2",
+   "url": "https://github.com/leanprover-community/batteries"
+  },
+  {
+   "name": "localdep",
+   "rev": null,
+   "url": null
+  }
+ ],
+ "edges_mode": "all",
+ "extractor_sha": "toy-test",
+ "max_depth": 10000,
+ "memo": {
+  "fold": 213157,
+  "node_expansions": 8454867,
+  "node_ids": 90462,
+  "trans": 24264,
+  "trans_entries": 500622,
+  "trans_expansions": 2339446
+ },
+ "olean_level": "private",
+ "package": "toy",
+ "repo": "https://example.invalid/math-atlas-toy",
+ "rev": "0123456789abcdef0123456789abcdef01234567",
+ "roots": [
+  "Toy"
+ ],
+ "sanity": {
+  "checked": true,
+  "n_value_less_theorems": 13,
+  "ok": true,
+  "threshold": 1000
+ },
+ "schema": "atlas-raw/1",
+ "subterm_cap": 1000000,
+ "tag": "toy-v1",
+ "toolchain": "4.36.0"
+}

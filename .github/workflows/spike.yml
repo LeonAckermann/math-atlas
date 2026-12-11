@@ -1,11 +1,18 @@
-# M0 spike (PLAN.md §11): measure the real Mathlib extraction on a free GitHub-hosted runner.
+# Mathlib extraction spike (PLAN.md §11, M0 and M1): run atlas-extract (atlas-raw/1) on the real
+# Mathlib on a free GitHub-hosted runner, and check the M1 acceptance criteria.
 #
 #   gh workflow run spike-mathlib                          # default: v4.36.0 and the newest master-* tag
 #   gh workflow run spike-mathlib -f refs="master-2026-12-10"
 #
 # Cell v4.36.0 runs exactly the toolchain the extractor was validated on; cell "latest" tests
-# forward compatibility with Mathlib master. Each cell uploads raw-<ref> (extractor output +
-# metadata) and report-<ref> (report.md, metrics.json); the report also lands in the run summary.
+# forward compatibility with Mathlib master. Each cell uploads raw-<ref> (raw.tar.zst = the
+# atlas-raw/1 output directory, plus meta/ with run metadata incl. the tarball size) and
+# report-<ref> (report.md + metrics.json from scripts/raw_report.py, bench.md + bench.json from
+# scripts/bench_graph.py); both reports also land in the run summary. An extractor exit 3 (proof
+# bodies missing) fails the extract step: either the sanity check failed (all outputs written, then
+# packed and reported) or the import failed because .olean.private files are missing (nothing
+# written). A failed M1/M0 acceptance check fails the report job (raw_report.py --strict); the
+# report and benchmark are still uploaded.
 # The runner image (ImageOS/ImageVersion) is recorded with each measurement so later daily runs
 # can be compared like for like. Actions are pinned to commit SHAs.
 name: spike-mathlib
@@ -89,6 +96,10 @@ jobs:
           git clone --depth 1 --branch "$REF" https://github.com/leanprover-community/mathlib4 m
           echo "MATHLIB_SHA=$(git -C m rev-parse HEAD)" >> "$GITHUB_ENV"
           echo "TOOLCHAIN=$(cat m/lean-toolchain)" >> "$GITHUB_ENV"
+          # a shallow clone of a tag creates refs/tags/$REF; a branch (e.g. bump/v4.38.0) does not
+          if git -C m rev-parse -q --verify "refs/tags/$REF" > /dev/null; then
+            echo "MATHLIB_TAG=$REF" >> "$GITHUB_ENV"
+          fi
           cat m/lean-toolchain
 
       - name: Fetch Mathlib cache (Mathlib, Archive, Counterexamples)
@@ -117,12 +128,20 @@ jobs:
       - name: Build extractor with Mathlib's exact toolchain
         run: |
           cp m/lean-toolchain atlas/extractor/lean-toolchain
+          echo "EXTRACTOR_SHA=$(git -C atlas rev-parse HEAD)" >> "$GITHUB_ENV"
           cd atlas/extractor && lake build
 
       - name: Extract (measured)
         working-directory: m
         run: |
-          # sample free disk every 5 s while extracting (raw output is ~1-2 GB of JSONL)
+          # provenance for unit.json (atlas-raw/1); ATLAS_TAG stays unset (null) for branches
+          export ATLAS_PACKAGE=mathlib
+          export ATLAS_REPO=https://github.com/leanprover-community/mathlib4
+          export ATLAS_REV="$MATHLIB_SHA"
+          export ATLAS_EXTRACTOR_SHA="$EXTRACTOR_SHA"
+          export ATLAS_MANIFEST="$PWD/lake-manifest.json"
+          if [ -n "${MATHLIB_TAG:-}" ]; then export ATLAS_TAG="$MATHLIB_TAG"; fi
+          # sample free disk every 5 s while extracting
           ( while true; do df -k --output=avail / | tail -1; sleep 5; done ) > ../df-samples.txt &
           sampler=$!
           set +e
@@ -132,8 +151,21 @@ jobs:
           set -e
           kill "$sampler" || true
           echo "EXTRACT_END=$(date +%s)" >> "$GITHUB_ENV"
-          tail -30 ../time.txt
+          echo "EXTRACT_EXIT=$status" >> "$GITHUB_ENV"
+          tail -40 ../time.txt
           df -h /
+          case "$status" in
+            0) ;;
+            3)
+              if [ -f ../raw/unit.json ]; then
+                echo "::error title=Sanity check failed (exit 3)::atlas-extract found more value-less theorems/axioms than ATLAS_MAX_AXIOMS: proof bodies did not load. All outputs were written and are packed and reported; see unit.json sanity."
+              else
+                echo "::error title=Proof bodies missing (exit 3)::the import failed because .olean.private files are missing from the cache (Lean reads them for every module-system file at every ATLAS_LEVEL, so ATLAS_EDGES=type does not help). Nothing was written; rebuild or re-fetch the oleans."
+              fi ;;
+            2) echo "::error title=Bad configuration (exit 2)::atlas-extract rejected an ATLAS_* environment variable or could not read $ATLAS_MANIFEST" ;;
+            4) echo "::error title=Extraction failed (exit 4)::import or I/O failure (see the log above); outputs are incomplete and there is no unit.json" ;;
+            *) echo "::error title=Extraction failed (exit $status)::killed or crashed (out of memory?); see the log above and meta/time.txt" ;;
+          esac
           exit "$status"
 
       - name: Write metadata
@@ -147,6 +179,9 @@ jobs:
             echo "EXTRACT_END=${EXTRACT_END:-}"
             echo "MATHLIB_REF=$REF"
             echo "MATHLIB_SHA=${MATHLIB_SHA:-}"
+            echo "MATHLIB_TAG=${MATHLIB_TAG:-}"
+            echo "EXTRACTOR_SHA=${EXTRACTOR_SHA:-}"
+            echo "EXTRACT_EXIT=${EXTRACT_EXIT:-}"
             echo "TOOLCHAIN=${TOOLCHAIN:-}"
             echo "ROOTS=${ROOTS:-}"
             echo "CACHE_GET_SECONDS=${CACHE_GET_SECONDS:-}"
@@ -154,23 +189,27 @@ jobs:
             echo "LAKE_DU=${LAKE_DU:-}"
             echo "MIN_FREE_KB=${min_free:-}"
             echo "RUNNER=${ImageOS:-}-${ImageVersion:-}"
+            if [ -d raw ]; then echo "RAW_BYTES=$(du -sb raw | cut -f1)"; fi
           } > meta/info.env
           cat meta/info.env
 
       - name: Pack
         if: always()
         run: |
-          paths=meta
-          [ -d raw ] && paths="raw meta"
-          # shellcheck disable=SC2086  # $paths is a list of directories
-          tar -I 'zstd -10 -T0' -cf raw.tar.zst $paths
-          ls -la raw.tar.zst
+          # artifact = raw.tar.zst (exactly the atlas-raw/1 directory, the M1 size budget) + meta/
+          mkdir -p dist
+          if [ -d raw ]; then
+            tar -I 'zstd -10 -T0' -cf dist/raw.tar.zst raw
+            echo "RAW_TAR_ZST_BYTES=$(stat -c %s dist/raw.tar.zst)" >> meta/info.env
+            ls -la dist/raw.tar.zst
+          fi
+          cp -R meta dist/
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: raw-${{ matrix.cell.slug }}
-          path: raw.tar.zst
+          path: dist
           retention-days: 14
           compression-level: 0
 
@@ -195,8 +234,8 @@ jobs:
 
       - name: Unpack
         run: |
-          [ -f raw.tar.zst ] && tar -I zstd -xf raw.tar.zst || echo "no raw artifact"
-          ls -la
+          if [ -f raw.tar.zst ]; then tar -I zstd -xf raw.tar.zst; else echo "no raw output in the artifact"; fi
+          ls -la . meta raw 2>/dev/null || true
 
       - name: Fetch Mathlib's declaration list for the same commit
         continue-on-error: true
@@ -216,8 +255,19 @@ jobs:
           for f in ig/api.jsonl ig/decls.txt; do
             if [ -f "$f" ]; then api="--api $f"; break; fi
           done
+          # --strict: a failed M1/M0 check fails this step (raw_report.py also posts ::error:: for each);
+          # the benchmark and the upload below still run
           # shellcheck disable=SC2086  # $api is either empty or "--api FILE"
-          python3 scripts/m0_report.py --raw raw --meta meta $api --out report
+          python3 scripts/raw_report.py --raw raw --meta meta $api --out report --strict
+
+      - name: Cone and route benchmark
+        # unit.json is written last: without it the output is partial (killed extraction)
+        if: ${{ !cancelled() && hashFiles('raw/unit.json') != '' }}
+        run: |
+          # versions as in pipeline/uv.lock; a venv because the runner's Python is externally managed
+          python3 -m venv "$RUNNER_TEMP/bench"
+          "$RUNNER_TEMP/bench/bin/pip" install -q numpy==2.5.5 scipy==1.18.1
+          "$RUNNER_TEMP/bench/bin/python" scripts/bench_graph.py --raw raw --out report
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()

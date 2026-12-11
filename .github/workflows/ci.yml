@@ -1,5 +1,7 @@
-# Fast checks on every push and PR: the extractor builds and reproduces the golden Lean-core counts
-# for its pinned toolchain (no Mathlib involved), and the Python scripts parse.
+# Fast checks on every push and PR (no Mathlib involved): the extractor builds and passes the
+# golden toy test; it extracts Lean core deterministically, the output satisfies the atlas-raw/1
+# invariants, and it reproduces the golden core counts for its pinned toolchain; the Python
+# scripts parse. Every check is a script under extractor/test/, so it runs locally the same way.
 name: ci
 
 on:
@@ -26,35 +28,61 @@ jobs:
           echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
 
       - name: Build extractor
+        id: build
         working-directory: extractor
         run: lake build
 
-      - name: Extract Lean core twice (determinism)
+      # builds extractor/test/Toy and extracts it five times (default; ATLAS_EDGES=type;
+      # ATLAS_SUBTERM_CAP=0; ATLAS_LEVEL=exported, which must exit 3; exported + type, exit 0),
+      # checks every output with check_toy.py (per-case assertions, invariants, golden snapshot),
+      # a copy without .olean.private files (exit 3, nothing written) and the exit codes 1/2/4
+      - name: Golden toy test
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: bash extractor/test/run_toy.sh "$RUNNER_TEMP/toy"
+
+      - name: Extract Lean core twice
+        id: core
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         working-directory: extractor
         run: |
           ./.lake/build/bin/atlas-extract out-a Init Std Lean
           ./.lake/build/bin/atlas-extract out-b Init Std Lean
-          for f in nodes.jsonl edges.jsonl modules.jsonl members.tsv; do
-            cmp out-a/$f out-b/$f || { echo "::error::$f differs between runs"; exit 1; }
+
+      - name: Determinism (every file byte-identical; unit.json without timing fields)
+        if: ${{ !cancelled() && steps.core.outcome == 'success' }}
+        run: python3 extractor/test/rawcheck.py same extractor/out-a extractor/out-b
+
+      - name: Invariants (unique kernel names, valid edge endpoints, edges within imports, each constant once, counts)
+        if: ${{ !cancelled() && steps.core.outcome == 'success' }}
+        run: python3 extractor/test/rawcheck.py invariants extractor/out-a
+
+      # --require: a toolchain bump without a matching golden file fails (create it with --update)
+      - name: Compare with golden core counts for this toolchain
+        if: ${{ !cancelled() && steps.core.outcome == 'success' }}
+        run: >-
+          python3 extractor/test/rawcheck.py golden extractor/out-a
+          --toolchain-file extractor/lean-toolchain --golden-dir extractor/test/expected --require
+
+      # on failure: the toy snapshot as it would be regenerated (copy it to extractor/test/expected/toy
+      # if the change is intended) and the core unit.json files
+      - name: Collect actual outputs
+        if: failure()
+        run: |
+          mkdir -p "$RUNNER_TEMP/actual"
+          if [ -f "$RUNNER_TEMP/toy/default/unit.json" ]; then
+            python3 extractor/test/check_toy.py "$RUNNER_TEMP/toy/default" --update --expected "$RUNNER_TEMP/actual/toy" || true
+          fi
+          for d in out-a out-b; do
+            if [ -f "extractor/$d/unit.json" ]; then cp "extractor/$d/unit.json" "$RUNNER_TEMP/actual/core-$d-unit.json"; fi
           done
 
-      - name: Compare with golden counts for this toolchain
-        working-directory: extractor
-        run: |
-          tc=$(sed 's#.*:##' lean-toolchain)
-          golden=test/expected/core-counts.$tc.json
-          if [ ! -f "$golden" ]; then
-            echo "::warning::no golden counts for $tc; add $golden"; cat out-a/summary.json; exit 0
-          fi
-          python3 - "$golden" out-a/summary.json <<'EOF'
-          import json, sys
-          g, s = (json.load(open(p)) for p in sys.argv[1:3])
-          bad = {k: (g[k], s[k]) for k in g if not k.startswith("_") and g[k] != s[k]}
-          print("golden:", {k: v for k, v in g.items() if not k.startswith("_")})
-          if bad:
-              print("::error::core counts differ from golden (expected, got):", bad)
-              sys.exit(1)
-          EOF
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: extractor-test-actual
+          path: ${{ runner.temp }}/actual
+          if-no-files-found: ignore
+          retention-days: 14
 
   scripts:
     runs-on: ubuntu-latest
@@ -63,5 +91,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: python3 -m py_compile scripts/*.py
-      - run: python3 scripts/m0_report.py --help > /dev/null && python3 scripts/archive_import_graph.py --help > /dev/null
+      - run: python3 -m py_compile scripts/*.py extractor/test/*.py
+      - run: |
+          python3 scripts/m0_report.py --help > /dev/null
+          python3 scripts/raw_report.py --help > /dev/null
+          python3 scripts/archive_import_graph.py --help > /dev/null
+          python3 extractor/test/rawcheck.py --help > /dev/null
+          python3 extractor/test/check_toy.py --help > /dev/null

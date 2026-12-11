@@ -68,3 +68,14 @@ The other checks passed in both cells.
   projection. The web-side size budget (PLAN.md §6) should be re-checked against 13.5M edges in M2.
 - Every api.jsonl name maps to one of our nodes or is folded into one, and nothing is "transparent". So
   Mathlib's own name list can serve as an independent completeness check in CI.
+
+## Addendum (2026-12-11, M1 review)
+
+Option 3 does not work in the case it was meant for. Lean 4.36 reads `.olean.server` and
+`.olean.private` for every module-system file at every import level
+(`readModuleDataPartsOfMod`), so with private oleans missing from the cache the import itself
+fails, whatever `ATLAS_EDGES` or `ATLAS_LEVEL` say. `atlas-extract` then exits 3 without writing
+anything (tested in `extractor/test/run_toy.sh`). Measured on core, `ATLAS_EDGES=type` saves time
+(extraction about 3x faster), not memory (about 8% less RSS); only together with
+`ATLAS_LEVEL=exported` does RSS halve. If private oleans ever stop shipping, the fallback is to
+rebuild them, not type-only mode. See [docs/atlas-raw-1.md](../atlas-raw-1.md).

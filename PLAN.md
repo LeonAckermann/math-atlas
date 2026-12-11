@@ -139,6 +139,9 @@ math-atlas/
 - `snapshot_id = YYYY-MM-DD.<mathlib_sha7>`.
 
 **`atlas-raw/1`: extractor output, one directory per *unit* (package, rev, toolchain, extractor_version):**
+
+> Since M1 the authoritative contract is [docs/atlas-raw-1.md](docs/atlas-raw-1.md). This section is the original sketch, and that file's table "Deviations from PLAN.md" lists every difference. Examples: `members.tsv` has 6 columns plus the role `transparent`, `pos` 3 means "unknown (cap fallback)" rather than "head", and `layer` is derived in M2, not extracted.
+
 ```
 unit.json      {schema, package, repo, rev, tag, toolchain, extractor_sha, deps:[{name,url,rev}] (lake-manifest),
                 counts, timing_ms, peak_rss_mb, sanity:{n_value_less_theorems}}
@@ -613,55 +616,20 @@ Measured on core, cumulative share of raw edges kept: folding leaves 75.8%; drop
 
 ## 14. Start here (day 1)
 
-**Status (2026-12-10): the local part of M0 is done.** The repo skeleton exists:
-- `extractor/`, promoted from `prototype/`. It also writes `members.tsv` and `summary.json`, and the axiom count is a check that proof bodies loaded.
-- `pipeline/`: uv package `atlas`, Python 3.13.
-- `scripts/m0_report.py`.
-- `scripts/archive_import_graph.py`.
-- Workflows: `ci.yml`, `spike.yml`, `history.yml`.
-- `docs/adr/0001-mathlib-extraction.md`.
-- `docs/zulip-draft-olean-private.md`.
-
-Everything was checked locally: core output byte-identical to the validated run, actionlint clean, and an adversarial review with its fixes applied. Nothing has run on GitHub yet.
+**Status (2026-12-11).**
+- **M0 is done.** The repo is public, `history` archives Mathlib's daily declaration lists, and the spike ran on both cells. The decision is in [docs/adr/0001-mathlib-extraction.md](docs/adr/0001-mathlib-extraction.md): the free runner is enough (≈1 min extraction, 7.6–7.9 GiB peak RSS).
+- **M1 (extractor v1) is complete locally.**
+  - The extractor writes the full atlas-raw/1 contract ([docs/atlas-raw-1.md](docs/atlas-raw-1.md)).
+  - `ci.yml` runs the golden toy test (44 fold cases), two core runs with a byte-identical check, invariants including "edges stay within imports", and the toolchain-keyed golden counts.
+  - `spike.yml` runs `raw_report.py --strict` and `bench_graph.py`.
+  - The Mathlib-scale acceptance (≤ 10 min, ≤ 12 GB, `raw.tar.zst` ≤ 150 MB) is checked by the next `spike-mathlib` run.
 
 ```bash
 # Reproduce the core measurement locally (no downloads)
 cd extractor && lake build
 ./.lake/build/bin/atlas-extract ../.cache/core Init Std Lean
-#   modules=2419 constants=212738 transparent=34568 nodes=90825 edges=2093457 axioms=12
+#   modules=2419 constants=212552 transparent=34568 nodes=90329 edges=2115835 axioms=12
+bash test/run_toy.sh ../.cache/toy        # golden toy test, same as CI
 ```
 
-**Remaining M0 steps** (they publish the repo, so they need your go-ahead and a repo owner):
-
-```bash
-# 1. Commit (set your git identity first: git config user.name / user.email)
-git add -A && git commit -m "M0: extractor, spike/history/ci workflows, plan"
-```
-
-```bash
-# 2. Create the public repo and push (owner: ideally a free GitHub organisation, see §13)
-gh repo create <owner>/math-atlas --public --source . --push
-```
-
-```bash
-# 3. Start archiving Mathlib's daily declaration lists right away (they expire after 90 days)
-gh workflow run history
-```
-
-```bash
-# 4. Run the spike: both cells (v4.36.0 and the newest master-* tag) in one dispatch
-gh workflow run spike-mathlib
-gh run list --workflow spike-mathlib      # then: gh run watch <id>; gh run download <id> -n report-v4.36.0
-```
-
-The spike's run summary shows the M0 report (thresholds from §11). Copy the numbers into `docs/adr/0001-mathlib-extraction.md` and decide there whether the free runner is enough.
-
-**Optional, before any CI exists: measure on your Mac.** Mathlib `v4.36.0` uses exactly your installed toolchain. This downloads about 7 GB:
-```bash
-git clone --depth 1 --branch v4.36.0 https://github.com/leanprover-community/mathlib4 ~/mathlib4-v4.36.0
-cd ~/mathlib4-v4.36.0 && lake exe cache get Mathlib Archive Counterexamples
-/usr/bin/time -l lake env ~/Documents/Codebases/math-atlas/extractor/.lake/build/bin/atlas-extract \
-  ~/Documents/Codebases/math-atlas/.cache/mathlib Mathlib Archive Counterexamples
-```
-
-Also: post the Zulip question in `docs/zulip-draft-olean-private.md` on #mathlib4.
+Still open: post the Zulip question in `docs/zulip-draft-olean-private.md` on #mathlib4.
